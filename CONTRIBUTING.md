@@ -2,7 +2,7 @@
 
 Thanks for improving the seLe4n website.
 
-> Current release target: **0.36.0**
+> Current release target: **0.37.0**
 
 ## Repository principles
 
@@ -105,9 +105,11 @@ enforcement-boundary sizes, the frozen-phase syscall coverage
 off the digest-verified Lean sources.
 
 A table that enumerates something the snapshot counts is held to the count:
-the API Surface table must list syscall IDs `0 … syscalls-1` exactly once each
-(`static-values.test.mjs`), because it once stopped at ID 34 under a lead that
-said "All 41".
+the API Surface table must list each of the `syscalls` operations once (a
+`<code data-op>` entry) and each invocation label in
+`site-data.json#invocationLabels` once (`static-values.test.mjs`), because it
+once stopped at ID 34 under a lead that said "All 41". Operations carry labels,
+not numbers, since the kernel adopted seL4-MCS's syscall set (WS-SX SX7).
 
 **No figure and no line number is written by hand.** That includes the
 architecture diagram's per-layer counts (`subsystems`) and the `#L` anchors on

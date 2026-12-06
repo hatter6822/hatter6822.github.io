@@ -346,7 +346,7 @@ function checkSyscallGates(step, pre, stp, errors) {
      label select the operation; the step must be that operation. */
   const pick = call.trap === 'yield' ? null : engine.resolveCapSlot(pre, step.actor, call.capPtr);
   const selected = engine.selectOperation(call.trap, pick && !pick.error ? pick.cap || null : null, isObject(call.msgInfo) ? call.msgInfo.label : 0);
-  if (selected !== call.id) errors.push(`${stp}: ${call.trap} on ${pick && pick.cap ? `a ${pick.cap.kind} capability` : 'no capability'} with label ${isObject(call.msgInfo) ? call.msgInfo.label : 0} selects ${selected || 'no operation (IllegalOperation)'} (Syscall.selectOperation), not ${call.id}`);
+  if (selected !== call.id) errors.push(`${stp}: ${call.trap} on ${pick && pick.cap ? `${/^[aeiou]/.test(pick.cap.kind) ? 'an' : 'a'} ${pick.cap.kind} capability` : 'no capability'} with label ${isObject(call.msgInfo) ? call.msgInfo.label : 0} selects ${selected || 'no operation (IllegalOperation)'} (Syscall.selectOperation), not ${call.id}`);
   if (call.id === 'yield' && isObject(step.outcome) && step.outcome.status === 'ok') {
     const want = engine.yieldOps(pre, coreId);
     const got = (isObject(step.delta) && Array.isArray(step.delta.ops) ? step.delta.ops : []).filter((o) => isObject(o) && EVENT_OPS.indexOf(o.op) === -1);

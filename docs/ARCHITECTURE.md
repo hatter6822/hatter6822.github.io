@@ -1,6 +1,6 @@
 # Website Architecture Audit and Growth Plan
 
-> Documentation baseline: website release **0.36.0**.
+> Documentation baseline: website release **0.37.0**.
 
 ## Audit summary
 
@@ -875,6 +875,12 @@ wholesale. Those copies said `546` build jobs while `index.html` said `574`.
   read from the same source as the count (`syscallSurfaceNumbers`); the test
   expected the range `0 … syscalls-1` until 0.37.19 retired `lifecycleRetype`
   (ID 8) without renumbering, leaving 47 syscalls numbered 0–47; 0.37.32 retired `tcbSetFaultHandler` (ID 34) the same way, leaving 46.
+  Since 0.37.33 (WS-SX SX7) `SyscallId.toNat` is internal: x7 carries one of
+  seL4-MCS's eleven syscalls and x1's invocation label selects the operation.
+  The rows now carry `(label N)` and the test holds them to
+  `site-data.json#invocationLabels` (`SyscallId.label?`, read by
+  `syscallInvocationLabels`), with one `<code data-op>` entry per operation, so
+  the count and the label list are both checked.
 - **The footer and the sitemap are stamped as well.** The no-JS footer read
   "Commit main · Updated live from repository" on a page whose CSP forbids
   contacting the repository; `apply-static-values.mjs` now writes the
@@ -2211,3 +2217,48 @@ board and an invariant bundle's name were corrected; the object-model card had
 lost its list of object types in three locales and has it back; and the audit
 trail and refusal ledger, which have no seL4 counterpart, have a card of their
 own and a comparison row beside W^X and capability addressing.
+
+## The operation is the label's, not x7's (0.37.0)
+
+Upstream merged eighty releases of WS-SX between 0.37.33 and 0.37.113 (`be56795`),
+and the weekly sync stopped: the trace fixture restated an ABI the kernel no
+longer had. The engine and the fixture were brought up to that commit and every
+snapshot regenerated from it (schema v5).
+
+- **x7 names a syscall.** A step records its `trap` (one of seL4-MCS's eleven,
+  `Syscall.number` 1–11, held negated in x7) and its `id`, the operation. The
+  validator recomputes the operation from the trap, the type of the capability
+  x0 resolves to and the label (`E.selectOperation`, mirroring
+  `Syscall.selectOperation`): on an endpoint, a notification or a reply
+  capability the type decides and the label is message data; elsewhere the
+  label does (`SyscallId.label?`). `checkEngineTables` compares the engine's
+  `SEL4_SYSCALLS` and `INVOCATION_LABEL` with the kernel's, entry for entry.
+- **The reply capability is in x6** on the receives that may reply
+  (`receiveReplyAddr?`); a Wait names none. The two server receives moved their
+  reply object there.
+- **Rights where seL4 checks them.** `syscallRequiredRight` became
+  `Option AccessRight`; the retype, Page_Map, Page_Unmap and the
+  scheduling-context bind check none, and their steps have no rights stage.
+- **No untyped reset.** `untypedReset` is gone from the kernel and from the op
+  vocabulary: a carve through a childless capability starts at 0
+  (`retypeFreeIndex`). The untyped scenario's last step is now that retype. A
+  retype reads six words and the child's id is drawn from the untyped's range
+  (`drawObjIds`); the preservation theorem is `UntypedStage`'s.
+- **Page_Unmap is invoked on the frame** and reads no word; the validator holds
+  its unmaps to the frame's own mappings.
+- **Equal-label gates.** The endpoint arms, the notification wait and bind, and
+  the label gates in front of the scheduling-context bind and the ASID-pool
+  assign admit only equal labels (`twoWayLabelGate`). The information-flow
+  scenario was rewritten around it: a public thread can no longer send to a
+  secret endpoint, but it can still signal a secret notification, which is
+  one-way. The scene judges a two-way arm by both directions.
+- **A type refusal again.** With the interrupt acknowledgement now selected by
+  the notification capability's type (a Call on a notification signals), the
+  bundle had no type-gate refusal left; `capability-gate` gained one, a Wait on
+  a CNode capability, which also makes its summary ("four syscalls, three
+  refused") true for the first time.
+
+On the landing page the API table carries invocation labels and the three new
+operations (`AsidControlMakePool`, `AsidPoolAssign`, `SchedContextUnbindObject`)
+and drops `UntypedReset`; the status, roadmap, Rust and structure text name
+seL4-MCS's syscall set, ASID pools and the 55-variant `KernelError` mirror.

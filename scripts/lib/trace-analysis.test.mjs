@@ -568,6 +568,28 @@ test('untypedCarve carves at the capability\'s free index, aligned; a childless 
   assert.equal(cap.freeIndex, 4096);
 });
 
+test('the operation is recomputed from the trap, the capability\'s type and the label', () => {
+  // A Call on a notification capability signals it, whatever the label.
+  const ack = step(BUNDLED, 'irq-delivery', 11);
+  assert.equal(ack.syscall.trap, 'call');
+  assert.equal(ack.syscall.id, 'notificationSignal');
+  const relabelled = bundled();
+  step(relabelled, 'irq-delivery', 11).syscall.id = 'irqHandlerAck';
+  hasError(relabelled, 'selects notificationSignal (Syscall.selectOperation), not irqHandlerAck');
+  // A Send on an endpoint is IPC, not a signal.
+  const wrongTrap = bundled();
+  step(wrongTrap, 'ipc-call-reply', 3).syscall.trap = 'recv';
+  hasError(wrongTrap, 'recv on an endpoint capability');
+  assert.equal(engine.selectOperation('call', { kind: 'cnode' }, 22), 'cspaceMint');
+  assert.equal(engine.selectOperation('call', { kind: 'cnode' }, 1), null, 'a label the type does not take selects nothing');
+  assert.equal(engine.selectOperation('call', { kind: 'endpoint' }, 22), 'call', 'on an endpoint the label is message data');
+  assert.equal(engine.selectOperation('send', null, 0), 'send', 'no capability: the syscall\'s own IPC operation, which its gate refuses');
+  assert.equal(engine.selectOperation('wait', { kind: 'notification' }, 0), 'notificationWait');
+  assert.equal(engine.selectOperation('wait', { kind: 'cnode' }, 0), 'receive');
+  assert.equal(engine.selectOperation('replyRecv', { kind: 'endpoint' }, 0), 'replyRecv');
+  assert.equal(engine.selectOperation('yield', null, 0), 'yield');
+});
+
 test('Page_Unmap is invoked on the frame and unmaps exactly where that frame is mapped', () => {
   const unmap = step(BUNDLED, 'vspace-wx', 4);
   assert.equal(unmap.syscall.id, 'vspaceUnmap');

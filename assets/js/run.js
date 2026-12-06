@@ -698,7 +698,9 @@
         var sc = step.syscall;
         path.appendChild(el("p", { "class": "insp-syscall" }, [
           el("code", { "class": "insp-syscall-id", text: sc.id }),
-          el("span", { text: "x7 = " + sc.number }),
+          /* x7 carries the seL4 syscall, negated (`Syscall.number`); the
+             operation above is what that syscall selected. */
+          el("span", { text: "x7 = \u2212" + sc.number + (sc.trap ? " (" + sc.trap + ")" : "") }),
           sc.requiredRight ? el("span", { "class": "insp-right" }, [tt("run.requires", "requires") + " ", el("code", { text: sc.requiredRight })]) : null
         ]));
       }
