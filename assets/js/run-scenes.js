@@ -463,6 +463,12 @@
     /* ── Scene: the path through the kernel ──────────────────── */
 
     var MSG_ROLE = { length: "f-length", extraCaps: "f-extra", capsUnwrapped: "f-unwrapped" };
+    /* seL4's names for the eleven syscalls x7 can carry (a keyword, not prose). */
+    var TRAP_NAME = {
+      call: "seL4_Call", replyRecv: "seL4_ReplyRecv", nbSendRecv: "seL4_NBSendRecv", nbSendWait: "seL4_NBSendWait",
+      send: "seL4_Send", nbSend: "seL4_NBSend", recv: "seL4_Recv", nbRecv: "seL4_NBRecv", wait: "seL4_Wait",
+      nbWait: "seL4_NBWait", yield: "seL4_Yield"
+    };
     var CELL = 22;
 
     function pathSyscall(c, m, y) {
@@ -480,8 +486,12 @@
         (call.args || []).forEach(function (arg) { if (arg.reg === reg) a = arg; });
         regs.push([reg, a ? (a.value >= 4096 ? hex(a.value) : fmt(a.value)) : "—", a ? a.name : L("reg_unread", "not read"), a ? null : "muted"]);
       });
-      regs.push(["x6", "—", L("reg_unused", "unused"), "muted"]);
-      regs.push(["x7", String(call.number), call.id, "ok"]);
+      /* x6 names the reply capability on the receives that may reply
+         (`receiveReplyAddr?`); x7 holds the seL4 syscall, negated
+         (`Syscall.number`), never the operation (WS-SX SX7). */
+      var hasReply = call.replyCap !== undefined && call.replyCap !== null;
+      regs.push(["x6", hasReply ? hex(call.replyCap) : "—", hasReply ? L("reg_reply_cap", "reply capability") : L("reg_unused", "unused"), hasReply ? "accent" : "muted"]);
+      regs.push(["x7", "\u2212" + String(call.number), TRAP_NAME[call.trap] || String(call.trap), "ok"]);
       var pitch = W / 8;
       regs.forEach(function (r, i) {
         var x = M + i * pitch;
@@ -524,6 +534,17 @@
         c.text(M, y + 12, L("ipcbuf_word", "IPC buffer, message word {{n}}: {{name}} = {{value}}", { n: 4 + i, name: wd.name, value: wd.value }), "tx-note", { max: W });
         y += 20;
       });
+      /* Which operation the trap selects (`Syscall.selectOperation`): the
+         label only where the capability's type leaves the choice to it. */
+      var sel = hasCap ? E.resolveCapSlot(pre, step.actor, call.capPtr) : null;
+      var selCap = sel && !sel.error && sel.cap ? sel.cap : null;
+      var selText = E.invocationLabel(call.id) !== null
+        ? L("select_label", "{{trap}} on a {{kind}} capability: label {{label}} selects {{op}}", { trap: TRAP_NAME[call.trap] || call.trap, kind: selCap ? kindName(selCap.kind) : "—", label: mi.label || 0, op: call.id })
+        : selCap
+          ? L("select_type", "{{trap}} on a {{kind}} capability selects {{op}}; the label is message data", { trap: TRAP_NAME[call.trap] || call.trap, kind: kindName(selCap.kind), op: call.id })
+          : L("select_none", "{{trap}} selects {{op}}", { trap: TRAP_NAME[call.trap] || call.trap, op: call.id });
+      c.text(M, y + 12, selText, "tx-note", { max: W, tone: "ok" });
+      y += 20;
       if ((call.extraCaps || []).length) {
         c.text(M, y + 12, L("extra_caps_line", "Extra capability addresses (IPC buffer): {{list}}", { list: call.extraCaps.map(hex).join(", ") }), "tx-note", { max: W, tone: "purple" });
         y += 20;
@@ -1258,10 +1279,16 @@
           c.line(anchor(a, b), "muted");
         });
       });
+      /* The gate the step's arm runs: since 0.37.37 the endpoint, receive,
+         wait, bind and assign arms admit only equal labels (`twoWayLabelGate`,
+         `securityFlowsTo` both ways); the rest ask one way. */
+      var sid = step.kind === "syscall" && step.syscall ? step.syscall.id : null;
+      var twoWay = !!sid && E.flowGateTwoWay(sid);
+      var verdict = function (a, b) { return sid ? E.flowGateAdmits(sid, a, b) : E.flowsTo(a, b); };
       checks.forEach(function (op) {
         var a = E.labelOf(pre, op.from), b = E.labelOf(pre, op.to);
         if (!a || !b || a.id === b.id || !pos[a.id] || !pos[b.id]) return;
-        var okFlow = E.flowsTo(a, b);
+        var okFlow = verdict(a, b);
         c.line(anchor(a, b), okFlow ? "ok" : "bad", { weight: "heavy", dash: !okFlow });
       });
       labels.forEach(function (lb) {
@@ -1283,15 +1310,23 @@
       if (!checks.length) { c.text(M, y + 12, L("flow_none", "This step crossed no label boundary that the policy gates."), "tx-note", { max: W }); y += 26; }
       checks.forEach(function (op) {
         var a = E.labelOf(pre, op.from), b = E.labelOf(pre, op.to);
-        var okFlow = E.flowsTo(a, b);
-        /* The two halves of the rule, each asked of the engine on its own. */
-        var confOk = a && b && E.flowsTo({ conf: a.conf, integ: "untrusted" }, { conf: b.conf, integ: "trusted" });
-        var integOk = a && b && E.flowsTo({ conf: "low", integ: a.integ }, { conf: "high", integ: b.integ });
+        var okFlow = a && b ? verdict(a, b) : false;
         c.box(M, y, W, 50, okFlow ? "ok" : "bad");
         c.text(M + 10, y + 19, nameOf(pre, op.from) + " → " + nameOf(pre, op.to), "tx-title", { max: 300 });
         c.text(M + 10, y + 38, (a ? a.name || a.id : "?") + " → " + (b ? b.name || b.id : "?"), "tx-small", { max: 300 });
-        c.text(M + 330, y + 19, (confOk ? L("flow_conf_ok", "confidentiality does not fall") : L("flow_conf_bad", "confidentiality would fall")), "tx-small", { max: 360, tone: confOk ? "ok" : "bad" });
-        c.text(M + 330, y + 38, (integOk ? L("flow_integ_ok", "destination is trusted enough") : L("flow_integ_bad", "a trusted source may not reach an untrusted destination")), "tx-small", { max: 360, tone: integOk ? "ok" : "bad" });
+        if (twoWay) {
+          /* Both directions, each asked of the engine on its own. */
+          var fwd = !!(a && b && E.flowsTo(a, b)), back = !!(a && b && E.flowsTo(b, a));
+          var word = function (v) { return v ? L("flow_admitted", "admitted") : L("flow_denied", "denied"); };
+          c.text(M + 330, y + 19, L("flow_two_way", "two-way gate: only equal labels pass"), "tx-small", { max: 360 });
+          c.text(M + 330, y + 38, L("flow_both_ways", "there: {{fwd}} · back: {{back}}", { fwd: word(fwd), back: word(back) }), "tx-small", { max: 360, tone: fwd && back ? "ok" : "bad" });
+        } else {
+          /* The two halves of the rule, each asked of the engine on its own. */
+          var confOk = a && b && E.flowsTo({ conf: a.conf, integ: "untrusted" }, { conf: b.conf, integ: "trusted" });
+          var integOk = a && b && E.flowsTo({ conf: "low", integ: a.integ }, { conf: "high", integ: b.integ });
+          c.text(M + 330, y + 19, (confOk ? L("flow_conf_ok", "confidentiality does not fall") : L("flow_conf_bad", "confidentiality would fall")), "tx-small", { max: 360, tone: confOk ? "ok" : "bad" });
+          c.text(M + 330, y + 38, (integOk ? L("flow_integ_ok", "destination is trusted enough") : L("flow_integ_bad", "a trusted source may not reach an untrusted destination")), "tx-small", { max: 360, tone: integOk ? "ok" : "bad" });
+        }
         c.text(M + W - 10, y + 29, okFlow ? L("flow_admitted", "admitted") : L("flow_denied", "denied"), "tx-title", { anchor: "end", max: 160, tone: okFlow ? "ok" : "bad" });
         y += 58;
       });

@@ -261,18 +261,35 @@ function stageOf(step, name) { return (step.path || []).find((s) => s && s.stage
 function validateSyscallShape(step, stp, errors) {
   const call = step.syscall;
   if (!isObject(call) || !isString(call.id) || !call.id) { errors.push(`${stp}.syscall.id must be a non-empty string`); return; }
-  if (!isNonNegInt(call.number)) errors.push(`${stp}.syscall.number must be the x7 value`);
+  /* x7 names one of seL4-MCS's eleven syscalls (`Syscall`), as its number
+     negated; the operation is selected from it, the capability's type and the
+     label (WS-SX SX7); the gates recompute the selection (`selectOperation`). */
+  const trap = call.trap;
+  if (!isString(trap) || !Object.prototype.hasOwnProperty.call(engine.SEL4_SYSCALLS, trap)) errors.push(`${stp}.syscall.trap must name one of seL4-MCS's syscalls (${Object.keys(engine.SEL4_SYSCALLS).join(', ')})`);
+  else if (call.number !== engine.SEL4_SYSCALLS[trap]) errors.push(`${stp}.syscall.number must be ${engine.SEL4_SYSCALLS[trap]}, the number x7 carries ${trap} under negated (Syscall.number)`);
   const needsCap = !!stageOf(step, 'lookup');
   if (needsCap && !isNonNegInt(call.capPtr)) errors.push(`${stp}.syscall.capPtr must be the x0 value the lookup resolves`);
   if (!!stageOf(step, 'rights') !== (call.requiredRight !== undefined)) errors.push(`${stp}.syscall.requiredRight must be present exactly when the path has a rights stage`);
   const mi = call.msgInfo;
+  // A labelled operation is selected by its label; an IPC operation's label
+  // is the sender's own data.
+  const label = engine.invocationLabel(call.id);
+  if (label !== null && isObject(mi) && mi.label !== label) errors.push(`${stp}.syscall.msgInfo.label must be ${label}, the invocation label that selects ${call.id} (SyscallId.label?)`);
+  /* seL4-MCS's receive reads its reply capability from x6 (`replyRegister`)
+     exactly when it receives with `canReply`; a Wait passes none. */
+  const wantsReply = (call.id === 'receive' || call.id === 'replyRecv') && engine.receiveCanReply(trap);
+  if (wantsReply && !isNonNegInt(call.replyCap)) errors.push(`${stp}.syscall.replyCap must be the x6 value: a ${trap} names its reply capability there (receiveReplyAddr?)`);
+  if (!wantsReply && call.replyCap !== undefined) errors.push(`${stp}.syscall.replyCap: a ${call.id} reads no reply capability from x6`);
   // The yield invokes no capability (`dispatchSyscallChecked` answers it
-  // before any lookup); every other syscall runs lookup, type and rights.
+  // before any lookup); every other syscall runs lookup and type, and rights
+  // where `syscallRequiredRight` names one (seL4 checks none for a retype, a
+  // Page_Map, a Page_Unmap or a scheduling-context bind).
   const stages = (step.path || []).filter(isObject).map((s) => s.stage);
-  const want = call.id === 'yield' ? [] : ['lookup', 'type', 'rights'];
-  for (const s of ['lookup', 'type', 'rights']) {
+  const want = call.id === 'yield' ? [] : ['lookup', 'type'];
+  for (const s of ['lookup', 'type']) {
     if (want.includes(s) !== stages.includes(s)) errors.push(`${stp}.path ${want.includes(s) ? 'must have' : 'must not have'} a ${s} stage (${call.id})`);
   }
+  if (call.id === 'yield' && stages.includes('rights')) errors.push(`${stp}.path must not have a rights stage (yield)`);
   if (stages.length && stages[stages.length - 1] !== 'operation') errors.push(`${stp}.path must end at the operation stage`);
   if (!stages.includes('decode')) errors.push(`${stp}.path must have a decode stage`);
   if (call.ipcBuffer !== undefined) {
@@ -325,6 +342,11 @@ function checkSyscallGates(step, pre, stp, errors) {
   /* A yield takes no argument, so what it writes is the engine's to say
      (`yieldOnCore`: the slice ends, the caller goes to the back of its band,
      the core re-selects). */
+  /* `Syscall.selectOperation`: the trap, the type of what x0 names, and the
+     label select the operation; the step must be that operation. */
+  const pick = call.trap === 'yield' ? null : engine.resolveCapSlot(pre, step.actor, call.capPtr);
+  const selected = engine.selectOperation(call.trap, pick && !pick.error ? pick.cap || null : null, isObject(call.msgInfo) ? call.msgInfo.label : 0);
+  if (selected !== call.id) errors.push(`${stp}: ${call.trap} on ${pick && pick.cap ? `${/^[aeiou]/.test(pick.cap.kind) ? 'an' : 'a'} ${pick.cap.kind} capability` : 'no capability'} with label ${isObject(call.msgInfo) ? call.msgInfo.label : 0} selects ${selected || 'no operation (IllegalOperation)'} (Syscall.selectOperation), not ${call.id}`);
   if (call.id === 'yield' && isObject(step.outcome) && step.outcome.status === 'ok') {
     const want = engine.yieldOps(pre, coreId);
     const got = (isObject(step.delta) && Array.isArray(step.delta.ops) ? step.delta.ops : []).filter((o) => isObject(o) && EVENT_OPS.indexOf(o.op) === -1);
@@ -360,10 +382,10 @@ function checkSyscallGates(step, pre, stp, errors) {
     return;
   }
   const rights = stageOf(step, 'rights');
-  if (!rights || rights.result === 'skip') return;
-  const has = engine.capHasRight(r.cap, call.requiredRight);
-  if (has && rights.result === 'fail') errors.push(`${stp}: the capability in ${r.slot} carries ${call.requiredRight}, but the rights stage says fail`);
-  if (!has && rights.result !== 'fail') errors.push(`${stp}: the capability in ${r.slot} lacks ${call.requiredRight}, but the rights stage says ${rights.result}`);
+  if (rights && rights.result === 'skip') return;
+  const has = rights ? engine.capHasRight(r.cap, call.requiredRight) : true;
+  if (rights && has && rights.result === 'fail') errors.push(`${stp}: the capability in ${r.slot} carries ${call.requiredRight}, but the rights stage says fail`);
+  if (rights && !has && rights.result !== 'fail') errors.push(`${stp}: the capability in ${r.slot} lacks ${call.requiredRight}, but the rights stage says ${rights.result}`);
   // `syscallMissingRightError`: an IPC syscall answers a missing right as an
   // invalid capability, every other syscall as illegal authority.
   const missing = engine.missingRightError(call.id);
@@ -452,6 +474,18 @@ function checkArmEffects(step, pre, r, stp, errors) {
         errors.push(`${stp}: Page_Map maps ${r.cap.target} into ${space.target} as ${perms}; the step records ${map ? `${map.mapping && map.mapping.frame} into ${map.vspace} as ${map.mapping && map.mapping.perms}` : 'no mapping'}`);
       }
       if (perms.indexOf('w') !== -1 && !engine.capHasRight(r.cap, 'write')) errors.push(`${stp}: a writable mapping needs the write right on the frame capability (frameMappingAdmissible), refused illegalAuthority`);
+    }
+  }
+
+  /* Page_Unmap is an invocation of the frame capability too, and reads no
+     word (`vspaceUnmapFrameCap`): what it unmaps is where that frame is
+     mapped, so the step's unmaps must be exactly the frame's mappings. */
+  if (call.id === 'vspaceUnmap' && ok) {
+    const want = [];
+    (pre.vspaces || []).forEach((vs) => (vs.mappings || []).forEach((m) => { if (m.frame === r.cap.target) want.push(`${vs.id}@${m.vaddr}`); }));
+    const got = ops.filter((o) => o.op === 'vspaceUnmap').map((o) => `${o.vspace}@${o.vaddr}`);
+    if (want.slice().sort().join(',') !== got.slice().sort().join(',')) {
+      errors.push(`${stp}: Page_Unmap unmaps where ${r.cap.target} is mapped (${want.join(', ') || 'nowhere'}); the step unmaps ${got.join(', ') || 'nothing'}`);
     }
   }
 
@@ -660,7 +694,7 @@ export function validateTraceDataObject(data) {
       let flowSeen = null;
       for (const op of ops) {
         try {
-          checkOpAgainstState(op, state, stp, errors);
+          checkOpAgainstState(op, state, stp, errors, step);
           if (op && op.op === 'flowCheck') flowSeen = op;
           engine.applyOp(state, op);
         } catch (e) {
@@ -869,7 +903,7 @@ export function checkProofCoverage(data, callGraph) {
 }
 
 /** The checks one op needs from the state just before it applies. */
-function checkOpAgainstState(op, state, stp, errors) {
+function checkOpAgainstState(op, state, stp, errors, step) {
   if (!isObject(op)) return;
   if (op.op === 'dispatch') {
     const pick = engine.selectOnCore(state, op.core);
@@ -878,7 +912,15 @@ function checkOpAgainstState(op, state, stp, errors) {
     const src = engine.labelOf(state, op.from);
     const dst = engine.labelOf(state, op.to);
     if (!src || !dst) errors.push(`${stp}: flowCheck ${op.from} → ${op.to} names something without a security label`);
-    else if (engine.flowsTo(src, dst) !== !!op.allowed) errors.push(`${stp}: securityFlowsTo ${src.id} → ${dst.id} is ${engine.flowsTo(src, dst)}, the trace says ${!!op.allowed}`);
+    else {
+      /* The step's gate decides: an endpoint operation, a wait or a bind joins
+         only equal labels (`twoWayLabelGate`); a signal, a reply, a CNode copy
+         or a declassification asks `securityFlowsTo` one way. */
+      const sid = step && isObject(step.syscall) ? step.syscall.id : null;
+      const twoWay = !!sid && engine.flowGateTwoWay(sid);
+      const admits = sid ? engine.flowGateAdmits(sid, src, dst) : engine.flowsTo(src, dst);
+      if (admits !== !!op.allowed) errors.push(`${stp}: ${twoWay ? `twoWayLabelGate ${src.id} ↔ ${dst.id}` : `securityFlowsTo ${src.id} → ${dst.id}`} is ${admits}, the trace says ${!!op.allowed}`);
+    }
   } else if (op.op === 'capInsert' && op.parent && (op.cap && (op.cap.derivation === 'mint' || op.cap.derivation === 'copy'))) {
     const parent = engine.capAt(state, op.parent);
     if (parent) {

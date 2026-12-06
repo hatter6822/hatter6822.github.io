@@ -4,7 +4,7 @@ Static site for **seLe4n**, including a marketing homepage and an interactive ar
 
 ## Current website release
 
-- Website version: `0.36.0`
+- Website version: `0.37.0`
 - Lean toolchain target: `4.28.0`
 
 ## Repository layout
@@ -284,11 +284,11 @@ queued twice, W+X mapping, a stale TLB entry, an overspent budget, overlapping o
 …) and shows which invariant each one breaks — illustrating exactly what the Lean proofs
 forbid.
 
-The twelve scenarios in `data/execution-traces.json` (trace schema v4) are written by
+The twelve scenarios in `data/execution-traces.json` (trace schema v5) are written by
 hand: the kernel does not export traces yet, so they illustrate behaviour rather than
 replay a run, and the page says so. What is the kernel's own is every name they cite.
 `scripts/sync-upstream.mjs` resolves each function, theorem and predicate in the pinned
-seLe4n checkout and stamps its file and line, checks every syscall, required right and
+seLe4n checkout and stamps its file and line, checks every operation, seL4 syscall, invocation label, required right and
 `KernelError` against the kernel's definitions, and refuses to write the snapshot if
 anything is missing; `scripts/validate-traces.mjs` cross-checks every stamped line
 against the code map's snapshot of the same commit. The validator also recomputes what

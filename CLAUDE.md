@@ -12,7 +12,7 @@ This repository is the static website for **seLe4n**, a formally verified microk
 
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.36.0`
+**Website version:** `0.37.0`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands
@@ -216,12 +216,16 @@ the kernel generates it, and seLe4n's own README table is rendered from its
   close to the truth as a published number gets — and upstream's own docstring
   asks for exactly that: "the entry count is **not** restated here … a number
   repeated in prose goes stale the first time an entry lands".
-- **The syscall surface is a list of numbers, not a range.** `syscallNumbers`
-  records `SyscallId.toNat` of every constructor (`syscallSurfaceNumbers`),
-  and `static-values.test.mjs` holds the API table's IDs to that list. The
-  test once expected `0 … syscalls-1`; at 0.37.32 the kernel has 46 syscalls
-  numbered 0–47, because `lifecycleRetype` (ID 8) and `tcbSetFaultHandler`
-  (ID 34) were retired and a retired number is never reused. The sync fails if any constructor has no number.
+- **An operation is selected by its label, not numbered.** Since WS-SX SX7
+  (kernel 0.37.33) x7 carries one of seL4-MCS's eleven syscalls and x1's
+  invocation label selects the operation, so `SyscallId.toNat` is internal.
+  `invocationLabels` records `SyscallId.label?` of every labelled operation,
+  ascending (`syscallInvocationLabels`; the IPC operations and the yield take
+  none), and `static-values.test.mjs` holds the API table to it: one
+  `<code data-op>` entry per operation (`syscalls` of them) and every label
+  once as `(label N)`. It once held the table to `SyscallId.toNat`, and before
+  that to `0 … syscalls-1`, which broke when retired numbers left gaps. The
+  sync fails if a constructor has no `label?` arm or two share a label.
 - `niSteps` is published **only while the claim it supports is still true**. The
   page says every kernel step has its own non-interference proof, so
   `nonInterferenceCoverage()` checks the correspondence rather than comparing
@@ -709,7 +713,7 @@ The simulator shows, for every step of a scenario, what the kernel did (the
 state change), how it got there (the checked syscall path, gate by gate) and
 why that is safe (the security properties the step relies on and the
 theorems that preserve each invariant across it). Its data is
-`data/execution-traces.json`, schema **v4**, validated by
+`data/execution-traces.json`, schema **v5**, validated by
 `scripts/lib/trace-analysis.mjs`. `docs/SIMULATOR_SPEC.md` is the full
 specification; this section is the set of rules a change must not break.
 
@@ -725,15 +729,21 @@ specification; this section is the set of rules a change must not break.
   only by a test.
 - **A trace records effects; the validator recomputes decisions.** A step
   carries the registers the kernel decodes (x0 `capPtr`, x1 `msgInfo`, x2–x5
-  `args`, x7 `number`; a word past x5, such as a mint's badge, comes from the
-  IPC buffer), and the validator checks, rather than believes, each decision
-  the kernel makes from the state: the caller is current on its core, where x0
+  `args`, x6 `replyCap` on a receive that may reply, x7 `number` with its
+  `trap`, the seL4-MCS syscall; a word past x5, such as a mint's badge, comes
+  from the IPC buffer), and the validator checks, rather than believes, each
+  decision the kernel makes from the state: which operation the trap selects
+  from the capability's type and the label (`selectOperation`, mirroring
+  `Syscall.selectOperation` — `syscall.id` is that answer, never a register),
+  the caller is current on its core, where x0
   resolves over all 64 bits from the caller's root capability, guard read from
   each CNode capability (`resolveAddressBits`, `resolveCap`), the extra
   capabilities the invocation names (`lookupExtraCaps`), the type gate (`targetAccepted`), the right and the
   error without it (`missingRightError`), message truncation, whether the arm
   gates the flow and what a denial answers (`flowGated`, `flowDeniedError`), a
-  flow check's answer (`flowsTo`), every dispatch (`selectOnCore`), and a
+  flow check's answer (`flowsTo` one way, or both ways on the arms
+  `twoWayLabelGate` guards: `flowGateTwoWay`, `flowGateAdmits`), where a
+  Page_Unmap unmaps (the frame's own mappings), every dispatch (`selectOnCore`), and a
   reschedule, a timer tick, a yield and an interrupt **whole**
   (`rescheduleOps`, `timerTickOps`, `yieldOps`, `interruptOps`: the step's ops
   must equal what the engine derives). Where a retype carves
@@ -746,8 +756,11 @@ specification; this section is the set of rules a change must not break.
   to decide differently from the engine is a bug in one of the two — find
   which, against the Lean.
 - **The flow table is grounded, never hand-edited.** `FLOW_GATED` is the
-  thirteen syscalls whose arm consults the policy (it was eleven, and nothing
-  noticed, because no scenario ran `serviceQuery` or `serviceRevoke`).
+  sixteen syscalls whose arm consults the policy (it was eleven, and nothing
+  noticed, because no scenario ran `serviceQuery` or `serviceRevoke`; WS-SX
+  added the notification bind and the label gates in front of the
+  scheduling-context bind and the ASID-pool assign, which map to `null` in
+  `POLICY_GATED_OPERATIONS` because they are no `.policyGated` entry).
   `checkEngineTables` (`trace-anchors.mjs`) compares it with two things the
   kernel writes independently: the dispatch arms that take the labelling
   context `ctx` (minus `CONTEXT_ARMS_UNGATED`), and `enforcementBoundary`'s
@@ -762,9 +775,13 @@ specification; this section is the set of rules a change must not break.
   checkout the map is generated from and stamped with its `line`; the file
   path is derived from the module, not stored. `sourceRef` records the commit.
   `checkTraceKernelFacts` also checks what a step restates about the
-  interface: the syscall is a `SyscallId` constructor, its x7 `number` is
-  `SyscallId.toNat`, its `requiredRight` is the `syscallRequiredRight` arm,
-  every error is a `KernelError`. `sync-upstream.mjs` refuses to write the
+  interface: the operation is a `SyscallId` constructor, its `trap` a
+  `Syscall` constructor and its x7 `number` that syscall's `Syscall.number`,
+  its label the operation's `SyscallId.label?` where one selects it, its
+  `requiredRight` the `syscallRequiredRight` arm (absent where that is `none`,
+  with no rights stage), every error a `KernelError`; `checkEngineTables`
+  holds the engine's `SEL4_SYSCALLS` and `INVOCATION_LABEL` to the same two
+  tables. `sync-upstream.mjs` refuses to write the
   traces when any of this fails, and `validate-traces.mjs` cross-checks every
   stamped line against `map-data.json` at the same commit. The 0.33.6 fixture
   is why: by 0.36.41 fifteen of its names were off the executed path, two
@@ -793,12 +810,12 @@ specification; this section is the set of rules a change must not break.
   slots, so `capInsert`/`capDelete`/`capRevoke` act on `"<cnode>/<slot>"` and
   the CDT is slot → slots; a delete splices the slot's children up to its
   parent. `capRevoke` removes a capability's derivations and keeps the
-  capability (`cspaceRevoke`). A carve and a reset name the untyped
-  capability's `slot`, because the free index is the capability's:
-  `untypedCarve` starts there (or at 0 when the slot has no derivation child),
-  rounds up to the object's boundary and refuses an id that already names an
-  object (`childIdCollision`); `untypedReset` writes the index back to 0 and is
-  refused until the capability's children are revoked; deleting the last
+  capability (`cspaceRevoke`). A carve names the untyped capability's
+  `slot`, because the free index is the capability's: `untypedCarve` starts
+  there, or at 0 when the slot has no derivation child — which is the reset,
+  since the kernel has no reset invocation (`retypeFreeIndex`) — rounds up to
+  the object's boundary and refuses an id that already names an object (the
+  kernel draws ids from the untyped's range, `drawObjIds`); deleting the last
   capability to a carved object retires it. Deriving from an untyped
   capability follows `untypedDeriveRefused` / `untypedSourceSetFull`. A missing
   right is refused with `syscallMissingRightError`'s answer
@@ -812,8 +829,8 @@ specification; this section is the set of rules a change must not break.
   `clockTick`. Endpoint and notification queues are FIFO: `epPopHead` /
   `ntfnPopHead` throw on anything but the head. The v1 ops (`untypedRevoke`,
   `ifPolicyAdd/Remove`, `servicePatch`), the v2 ops (`setCurrent`,
-  `rqInsert/Remove`, `epDequeue`, `notifPatch`, `cdt*`, `untypedRetype`) and
-  the v3 `scPatch` are rejected by name.
+  `rqInsert/Remove`, `epDequeue`, `notifPatch`, `cdt*`, `untypedRetype`),
+  the v3 `scPatch` and the v4 `untypedReset` are rejected by name.
 - **Seven scenes, each a lens on the one folded state** (`SCENES` in
   `run-scenes.js`): `path` (the register file, x1's `MessageInfo` fields at
   their encoded bit positions, the CPtr walk, every gate in kernel order, or a

@@ -3,9 +3,10 @@
 > **Status: reference / design.** This document specifies the upstream (kernel-repo)
 > work that flips the Simulator's data `source` from `"fixture"` to `"kernel"`,
 > so the website replays *real* kernel runs instead of hand-authored illustrations.
-> None of it exists upstream yet. The contract is trace schema **v4**
+> None of it exists upstream yet. The contract is trace schema **v5**
 > (`docs/SIMULATOR_SPEC.md` §4, which is authoritative wherever this document still
-> describes a v3 field: v4 adds the `type` path stage, the kernel clock, release queues,
+> describes an older field: v5 records each step's seL4 syscall (`trap`) beside the
+> operation it selects, the reply capability in x6 and no `untypedReset`; v4 added the `type` path stage, the kernel clock, release queues,
 > exact refills, interrupt lines, capability transfer on IPC and per-transition proof
 > coverage, and moves the free index onto the untyped capability). The Lean below is an **uncompiled reference sketch** written against
 > the kernel's known API (`SeLe4n.Model.State`, `SeLe4n.Testing.*`); it is a starting
@@ -110,8 +111,7 @@ just performed. The op set is small and maps 1:1 to operations:
 | `cspaceMint` / `Copy` | `capInsert{slot, cap, parent}` — the validator checks `capAttenuates` |
 | `cspaceDelete` | `capDelete{slot}` |
 | `cspaceRevoke` | `capRevoke{slot}` — removes the capability's descendants and **keeps the capability** |
-| `retypeFromUntyped` | `untypedCarve{untyped, slot, child}` — `slot` is the untyped capability invoked |
-| `untypedResetSlot` | `untypedReset{untyped, slot}` — the capability's free index back to zero; refused while the slot has a derivation child |
+| a retype's carve (`UntypedStage`) | `untypedCarve{untyped, slot, child}` — `slot` is the untyped capability invoked; `child.id` the id `drawObjIds` drew; through a childless slot the carve starts at 0, which is the reset |
 | flow check (`securityFlowsTo`) | `flowCheck{from, to, allowed}` (event-only) — the validator recomputes it |
 | declassification | `auditAppend{entry: {from, to, actor, target, core}}` — the policy is **never** edited |
 | `mapPage` / `unmapPage` | `vspaceMap{vspace, mapping, cache?}` / `vspaceUnmap{vspace, vaddr}` (shoots down the `tlb` entry) |
@@ -150,11 +150,14 @@ Every step carries an `outcome`: `{ "status": "ok" }`, or `{ "status": "error",
 
 A syscall step also carries `syscall` and, ideally, `path`:
 
-- `syscall.id` — the `SyscallId` constructor (`SeLe4n/Model/Object/Types.lean`);
+- `syscall.id` — the operation, a `SyscallId` constructor
+  (`SeLe4n/Model/Object/Types.lean`); the validator recomputes it with
+  `Syscall.selectOperation`;
+- `syscall.trap` and `syscall.number` — the seL4-MCS syscall x7 carries (a `Syscall`
+  constructor) and its `Syscall.number`, checked by the sync;
 - `syscall.requiredRight` — the right `syscallRequiredRight` assigns it
-  (`SeLe4n/Kernel/API.lean`): one of `read`, `write`, `grant`, `grantReply`, `retype`;
-- `syscall.number` — x7 as the kernel encodes it (`SyscallId.toNat`), checked by the
-  sync;
+  (`SeLe4n/Kernel/API.lean`), omitted where that is `none`;
+- `syscall.replyCap` — x6, on a receive whose syscall may name a reply capability;
 - `syscall.capPtr` — x0, the CPtr the lookup resolves; the validator walks it through
   the caller's CSpace and checks the `lookup` and `rights` stages agree;
 - `syscall.msgInfo` — x1 decoded (`length`, `extraCaps`, `label`, within
@@ -235,7 +238,7 @@ def message (from to via : String) (words : Array Nat) (label : Nat) : Op :=
   Json.mkObj [("op","message"), ("from",from), ("to",to), ("via",via),
               ("words", Json.arr (words.map toJson)), ("label", label)]
 -- … deschedule/enqueue/epEnqueue/epPopHead/ntfnEnqueue/ntfnPopHead/ntfnPatch/replyPatch/
---    scPatch/capInsert/capDelete/capRevoke/untypedCarve/untypedReset/vspaceMap/
+--    capInsert/capDelete/capRevoke/untypedCarve/vspaceMap/
 --    vspaceUnmap/auditAppend/flowCheck/vspaceReject/note likewise
 --    (OPS in assets/js/trace-engine.js).
 
@@ -358,7 +361,9 @@ Typical refusals, and what they mean:
 | Sync message | Cause |
 |--------------|-------|
 | `… failed validation; refusing to write the snapshot` | Schema v3 violated — e.g. a refused step with a mutating op, a path with two `fail` stages, an unknown op such as a v2 `rqInsert`, a dispatch the selection rule would not make, or a state an invariant mirror rejects. |
-| `x7 = <n>, but SyscallId.toNat .<id> = <m>` | The syscall number disagrees with the kernel's encoding. |
+| `x7 = -<n>, but Syscall.number .<trap> = <m>` | The syscall number disagrees with the kernel's encoding. |
+| `<id> is selected by invocation label <n> (SyscallId.label?)` | x1's label is not the one that selects the operation. |
+| `<trap> on a(n) <kind> capability with label <n> selects <op> (Syscall.selectOperation), not <id>` | The trap, the capability's type and the label select another operation than `syscall.id`. |
 | `<where>: <name> in <module>` under "names kernel facts this checkout does not have" | A reference's declaration is not in that module's file at the exported commit (renamed, moved, or the module named instead of the declaration). |
 | `syscall "<id>" is not a SyscallId constructor` | The exporter spelled the syscall differently from the kernel. |
 | `<id> requires "<right>" per syscallRequiredRight, the trace says "<other>"` | `requiredRight` disagrees with the kernel's table. |

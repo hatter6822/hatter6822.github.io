@@ -1,6 +1,6 @@
 # seLe4n Simulator — Design Specification
 
-> Status: **living spec**. Trace schema **v4** and seven scenes are implemented and
+> Status: **living spec**. Trace schema **v5** and seven scenes are implemented and
 > shipped in this repository (`run.html`, `assets/js/trace-engine.js`,
 > `assets/js/run-scenes.js`, `assets/js/run.js`, `assets/css/run.css`,
 > `data/execution-traces.json`, `scripts/lib/trace-analysis.mjs`,
@@ -128,7 +128,7 @@ on the same folded state and the same step. `assets/js/run-scenes.js` draws them
 
 | Scene | Offered when | What it draws |
 |-------|--------------|---------------|
-| **Kernel path** (`path`) | the scenario has a syscall, a tick, a reschedule or an interrupt | For a syscall: the trap; the register file as the kernel decodes it (x0 CPtr, x1 `MessageInfo`, x2–x5 message words, x7 the syscall number, words past x5 from the IPC buffer); x1 bit by bit at the positions `MessageInfo.encode` uses (length 0–6, extraCaps 7–8, capsUnwrapped 9–11, label 12–63); x0 walked through all 64 bits from the caller's CSpace root capability (`resolveAddressBits`), each level's guard read from the capability that names the CNode and then its radix bits, to the capability it lands on with its rights, or to the lookup fault that stops the walk (a guard of more than eight bits is drawn as one block naming its width and value); the extra capabilities the IPC buffer names, which the kernel looks up before the invocation decodes; **every gate in the order the kernel runs it** (`entry → decode → lookup → type → rights`, then the arm's own `args` and `flow` in the arm's order, then `operation`), each passed, failed with its `KernelError`, or not reached; the outcome. For a tick, a reschedule or an interrupt: that entry's own mechanism, as the engine computes it. |
+| **Kernel path** (`path`) | the scenario has a syscall, a tick, a reschedule or an interrupt | For a syscall: the trap; the register file as the kernel decodes it (x0 CPtr, x1 `MessageInfo`, x2–x5 message words, x6 the reply capability where a receive names one, x7 the seL4 syscall and the operation it selects, words past x5 from the IPC buffer); x1 bit by bit at the positions `MessageInfo.encode` uses (length 0–6, extraCaps 7–8, capsUnwrapped 9–11, label 12–63); x0 walked through all 64 bits from the caller's CSpace root capability (`resolveAddressBits`), each level's guard read from the capability that names the CNode and then its radix bits, to the capability it lands on with its rights, or to the lookup fault that stops the walk (a guard of more than eight bits is drawn as one block naming its width and value); the extra capabilities the IPC buffer names, which the kernel looks up before the invocation decodes; **every gate in the order the kernel runs it** (`entry → decode → lookup → type → rights`, then the arm's own `args` and `flow` in the arm's order, then `operation`), each passed, failed with its `KernelError`, or not reached; the outcome. For a tick, a reschedule or an interrupt: that entry's own mechanism, as the engine computes it. |
 | **IPC** (`ipc`) | the state has an endpoint or a notification | Threads with their IPC state; endpoints with their send and receive queues in FIFO order; notifications with the pending badge word and waiters; reply objects and the caller each holds. Below, what this step moved: the message (words, label, badge) from sender through the object to receiver, any capability transferred with it and where it was installed, and each thread's state transition before → after. |
 | **Scheduler** (`scheduler`) | always | The kernel clock. Per core: the thread on the CPU, the run queue as priority buckets (highest first, FIFO within), each entry's eligibility (no budget, wrong domain) and the thread the core would pick now with the rule that picks it; the core's release queue in release order. Then every scheduling context: budget per period, the most refills it can hold (`refillLimit`), the head refill as budget cells and each pending refill with its release time. A scheduling context carries no priority, deadline or domain, as in seL4-MCS; a thread's own deadline breaks ties within a priority. |
 | **CSpace** (`cspace`) | the state has a CNode | Each CNode's occupied slots with kind, target, rights and badge, and its geometry (radix bits and slot count; the guard belongs to the capability that names the CNode, not to the CNode). The derivation tree drawn as a tree, each node labelled with how it was derived (minted, copied, retyped, transferred); what a delete or revoke removed is drawn struck through in the "before" reading and marked in "after". |
@@ -179,7 +179,8 @@ the second is the initial state. The summary line says which.
 
 ### 3.4 Inspector
 
-1. **Kernel path** (syscall steps): the `SyscallId`, x7, the required right, and the
+1. **Kernel path** (syscall steps): the operation (`SyscallId`), x7 with the seL4 syscall it
+   carries, the required right where there is one, and the
    stage strip over `step.path` with each stage's grounded source link.
 2. **State changes**: the ops in order (event-only ops marked) and a field-level
    before → after for every entity the step touched. A refused step says that nothing
@@ -207,11 +208,11 @@ browser-only checks.
 
 ## 4. Data model
 
-### 4.1 Trace schema (v4)
+### 4.1 Trace schema (v5)
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `schemaVersion` | `4` | `SCHEMA_VERSION` in the engine; the page and the validator refuse any other value. |
+| `schemaVersion` | `5` | `SCHEMA_VERSION` in the engine; the page and the validator refuse any other value. |
 | `source` | `"kernel"` \| `"fixture"` | Drives the source badge; `validate-traces.mjs` warns when it is not `kernel`. |
 | `generator`, `disclaimer` | string | Provenance, in words. |
 | `kernelVersion`, `kernelCommit`, `leanToolchain` | string | Upstream identity; the sync overwrites version and commit from the checkout. |
@@ -317,15 +318,37 @@ node CNode and each thread's receive slot are new.
 outcome, guarantees, sourceRefs, delta: { ops } }`. `kind` is one of `boot`, `syscall`,
 `schedule`, `timer`, `interrupt`, `fault`.
 
-**`syscall`** carries the registers: `{ id, number (x7), capPtr (x0), msgInfo: { length,
-extraCaps, label } (x1), args: [{ reg, name, value }] (x2–x5), ipcBuffer?, extraCaps?,
-requiredRight }`.
+**`syscall`** carries the registers: `{ id, trap, number (x7), capPtr (x0), msgInfo: {
+length, extraCaps, label } (x1), args: [{ reg, name, value }] (x2–x5), replyCap? (x6),
+ipcBuffer?, extraCaps?, requiredRight? }`.
+
+- `id` is the **operation** (a `SyscallId` constructor). It is not on the wire: since
+  WS-SX SX7 (kernel 0.37.33) x7 carries one of seL4-MCS's eleven syscalls, named by
+  `trap` (`call`, `replyRecv`, `nbSendRecv`, `nbSendWait`, `send`, `nbSend`, `recv`,
+  `nbRecv`, `wait`, `nbWait`, `yield`), and `number` is its `Syscall.number` (1–11;
+  the register holds the negation). The validator recomputes `id` from the trap, the
+  type of the capability x0 names and the label (`E.selectOperation`,
+  `Syscall.selectOperation`): Call, Send or NBSend on an endpoint is IPC, on a
+  notification a signal, on a reply capability a reply; with no capability it is the
+  syscall's own IPC operation, whose gate then refuses; any other type is decoded by
+  the label (`SyscallId.label?`, seL4's `invocation_label`). The receiving syscalls wait
+  on a notification and receive on anything else; `replyRecv` on an endpoint is the
+  fused reply-receive.
+- `msgInfo.label` must be the operation's invocation label where one selects it
+  (`E.invocationLabel`); on IPC it is message data.
+- `replyCap` is the reply capability's address in x6, present exactly on a receive or
+  reply-receive whose syscall may name one (`recv`, `nbRecv`, `replyRecv`,
+  `nbSendRecv`; `receiveReplyAddr?`). A Wait names none.
+- `requiredRight` is absent where `syscallRequiredRight` is `none` (the untyped retype,
+  Page_Map, Page_Unmap, the scheduling-context bind, the yield); such a step has no
+  `rights` stage.
 
 **`path`** stages come from `PATH_STAGES`: `entry`, `decode`, `lookup`, `type`,
 `rights`, then the arm's own `args` and `flow` in the arm's order, then `operation`.
 Each is `{ stage, label, ref, result: pass|fail|skip, error? }`. A path has at most one
 `fail`, its `error` equals `outcome.error`, and every later stage is `skip`. The yield
-invokes no capability and has no `lookup`, `type` or `rights` stage.
+invokes no capability and has no `lookup`, `type` or `rights` stage; an operation
+seL4 checks no right for has no `rights` stage.
 
 **Ops** (`OPS` in the engine):
 
@@ -336,7 +359,7 @@ invokes no capability and has no `lookup`, `type` or `rights` stage.
 | Time and budgets | `clockTick`, `scCharge`, `scRelease` |
 | Interrupts | `irqPatch` |
 | Capabilities | `capInsert`, `capDelete`, `capRevoke` |
-| Memory | `untypedCarve`, `untypedReset`, `vspaceMap`, `vspaceUnmap` |
+| Memory | `untypedCarve`, `vspaceMap`, `vspaceUnmap` |
 | Information flow | `auditAppend` |
 | Events (no state change) | `flowCheck`, `vspaceReject`, `note` |
 
@@ -350,7 +373,8 @@ The fold does the arithmetic, so a trace cannot record a wrong number.
 Endpoint and notification queues are FIFO: the pop ops throw on anything but the head.
 Ops retired in earlier versions (`setCurrent`, `rqInsert`, `rqRemove`, `epDequeue`,
 `notifPatch`, `cdt*`, `untypedRetype`, `untypedRevoke`, `ifPolicyAdd`, `ifPolicyRemove`,
-`servicePatch`, `scPatch`) are rejected by name.
+`servicePatch`, `scPatch`) are rejected by name, and v5 drops `untypedReset`: the kernel
+has no reset invocation any more.
 
 **A refused step changes nothing.** `outcome.status: "error"` admits only event ops.
 
@@ -366,6 +390,8 @@ and third on the bundle and cross-checks every stamped line against `map-data.js
 | Decision | Engine function | Lean |
 |----------|-----------------|------|
 | the caller is current on its core | — | `dispatchSyscallChecked` (`illegalState` otherwise) |
+| which operation the trap selects | `selectOperation`, `invocationLabel` | `Syscall.selectOperation`, `SyscallId.label?` |
+| whether x6 names a reply capability | `receiveCanReply` | `receiveReplyAddr?` |
 | where x0 resolves, or the lookup fault that stops it | `resolveCapSlot`, `resolveAddressBits` | `lookupSlot`, `resolveAddressBits` |
 | an empty slot is `invalidCapability`, after the extra capabilities | `resolveCap` | `syscallResolveCap`, `syscallInvokeTyped` |
 | the extra capabilities an invocation names | `lookupExtraCaps`, `receivesOnCap` | `lookupExtraCaps`, `syscallReceivesOnCap` |
@@ -374,7 +400,7 @@ and third on the bundle and cross-checks every stamped line against `map-data.js
 | a short message | `truncationMinimum` | `requireMessageLength` |
 | words past x5 | `readsOverflow` | `syscallReadsOverflow` |
 | whether the arm gates the flow, and what a denial answers | `flowGated`, `flowDeniedError` | the arms of `dispatchSyscallChecked` |
-| a flow check's answer | `flowsTo` | `securityFlowsTo` |
+| a flow check's answer, one way or two | `flowsTo`, `flowGateTwoWay`, `flowGateAdmits` | `securityFlowsTo`, `twoWayLabelGate` |
 | every dispatch | `selectOnCore` | `chooseBestInBucketEffective` |
 | a reschedule, whole | `rescheduleOps` | `handleRescheduleOnCoreState` |
 | a timer tick, whole | `timerTickOps` | `timerTickOnCore` and the refill algebra in `SchedContext/Budget.lean` |
@@ -384,6 +410,7 @@ and third on the bundle and cross-checks every stamped line against `map-data.js
 | the window a retype installs into | `retypeDestination` | `retypeDestinationCNode`, `retypeWindowRefusal` |
 | a mint's or copy's source and destination; no rebadge | `lookupSlotForCNodeOp` | `lookupSlotForCNodeOp`, `mintDerivedCap_rebadge_refused` |
 | a Page_Map's rights, attributes and W^X | — | `decodePageMapArgs`, `vspaceMapArgsOfWords`, `frameMappingAdmissible` |
+| what a Page_Unmap unmaps: where the frame is mapped | — | `vspaceUnmapFrameCap`, `cspaceClearFrameMapping` |
 | capabilities an IPC rendezvous transfers | `transferPlan` | `resolveExtraCaps`, `ipcUnwrapCaps` |
 | the interrupt syscalls' writes | `irqLine`, `irqNodeSlot` | `irqControlLineRefusal`, `irqNotificationCapAdmitted` |
 | the slot `irqControlGet` issues into | `lookupTargetSlot` | `resolveIssuingSlotsAt`, `lookupSlotForCNodeOp` |
@@ -401,8 +428,10 @@ kernel at `e93b82b` (0.35.0):
   children (`untypedDeriveRefused`), and afterwards the source is full: its free index
   is the region's size and the child carries the watermark the source had
   (`untypedSourceSetFull`). `capInsert` does both.
-- **A carve cannot reuse an object id.** `untypedCarve` throws `childIdCollision`
-  (`retypeFromUntyped`'s check) when the id already names an object.
+- **A carve cannot reuse an object id.** `untypedCarve` throws when the id already
+  names an object. Since kernel 0.37.104 the kernel draws each child's id from the free
+  ids of its untyped's range (`windowObjId`, `drawObjIds`) and no word names it, so the
+  trace records the id the kernel drew and a used one is no id the pool could hand out.
 - **Where a kernel-issued capability lands.** `untypedRetype` and `irqControlGet` name a
   CNode and an index in their arguments, and the validator holds the `capInsert` a step
   records to the slot `issuingDestination` resolves them to; an `irqHandlerAck` on a
@@ -433,6 +462,30 @@ The kernel's seL4 ABI work (WS-SX, through `80f1eb0`, 0.37.32) moved the engine 
   the service calls on a service-registry capability; the type gate accepts each only on
   its own kind.
 
+The rest of WS-SX through `be56795` (0.37.113) moved it again (schema v5):
+
+- **x7 is a syscall, not an operation.** See §4.7: the trace records the trap and the
+  validator recomputes the operation from the trap, the capability's type and the label.
+  The reply capability travels in x6. An error is answered only to a Call; a refused
+  Send resumes with its registers (`SyscallOutcome.resumes`), which is why the refused
+  sends in the fixtures change nothing visible to the sender.
+- **Rights where seL4 checks them.** `syscallRequiredRight` is `Option AccessRight`;
+  `none` for the retype, Page_Map, Page_Unmap, the scheduling-context bind and the yield.
+- **No reset invocation.** A carve through a capability whose slot has no derivation
+  child starts at 0 (`retypeFreeIndex`, `retypeResetAdmitted`): seL4 resets an untyped
+  inside `Untyped_Retype`. A retype reads six words; the child's id is drawn.
+- **Page_Unmap is invoked on the frame.** It reads no word, checks no right and unmaps
+  wherever that frame is mapped (`vspaceUnmapFrameCap`).
+- **Two-way label gates.** Since 0.37.37 the endpoint arms (send, receive, call,
+  reply-receive), the notification wait and bind, and the label gates in front of the
+  scheduling-context bind and the ASID-pool assign admit only equal labels
+  (`twoWayLabelGate`, `securityFlowsTo` both ways, `twoWayLabelGate_iff_eq`). A signal,
+  a reply, the CNode operations and the service arms still ask one way. `FLOW_GATED` is
+  sixteen syscalls.
+- **ASID pools.** `asidControlMakePool` (label 53, on an ASID-control capability) and
+  `asidPoolAssign` (label 54, on an ASID-pool capability) are new operations with new
+  capability kinds; no scenario runs them yet.
+
 A flow gate is held to the arm that runs it: a committed step on a gated arm must show
 its `flow` stage, an ungated arm may record no check, a gated arm records exactly one,
 and a declassification must record the *denied* flow it depends on
@@ -442,9 +495,12 @@ After the initial state and after every step `E.checkState` must report nothing,
 every check it can report must have a catalogue entry.
 
 **Grounding** (`trace-anchors.mjs`, in the digest-verified checkout): every `{ name,
-module }` resolves to a line; each syscall is a `SyscallId` constructor, its x7 is
-`SyscallId.toNat`, its `requiredRight` is the `syscallRequiredRight` arm, each error is
-a `KernelError`; and the engine's gate tables are compared with the kernel's, entry for
+module }` resolves to a line; each operation is a `SyscallId` constructor, its trap a
+`Syscall` constructor and its x7 that syscall's `Syscall.number`, its label the
+operation's `SyscallId.label?` where one selects it, its `requiredRight` the
+`syscallRequiredRight` arm (absent where that is `none`), each error a `KernelError`;
+the engine's `SEL4_SYSCALLS` and `INVOCATION_LABEL` are compared with `Syscall.number`
+and `SyscallId.label?` entry for entry; and the engine's gate tables are compared with the kernel's, entry for
 entry (`checkEngineTables`).
 
 The flow table is grounded twice, against two things the kernel writes independently:
@@ -456,8 +512,11 @@ The flow table is grounded twice, against two things the kernel writes independe
   `auditRead`, `auditDrain`), syscall for syscall.
 - **The enforcement boundary.** `enforcementBoundary` (`InformationFlow/Enforcement/
   Wrappers.lean`) classifies every operation, and its `.policyGated` entries must be
-  the operations `POLICY_GATED_OPERATIONS` names for the thirteen gated syscalls and
-  the two declassifications, no more and no fewer.
+  the operations `POLICY_GATED_OPERATIONS` names for the gated syscalls and the two
+  declassifications, no more and no fewer. The scheduling-context bind and the ASID-pool
+  assign map to `null`: their gates are label gates in front of capability-only
+  operations (`schedContextBindLabelGate`, `asidPoolAssignLabelGate`), not
+  `.policyGated` entries.
 
 What this does **not** establish: that each arm calls its wrapper with the right pair
 of labels, or that a wrapper refuses when it should. The first is read off the arm's
@@ -533,8 +592,8 @@ are written so that they do not arise:
 
 Twelve scenarios, 87 steps: `ipc-call-reply` (8), `capability-gate` (6),
 `notification-signal` (8), `scheduler-buckets` (5), `budget-edf` (11),
-`capability-derivation` (8), `untyped-retype` (7), `vspace-wx` (5), `information-flow`
-(6), `smp-affinity` (4), `irq-delivery` (12), `cap-transfer` (7).
+`capability-derivation` (8), `untyped-retype` (6), `vspace-wx` (5), `information-flow`
+(7), `smp-affinity` (4), `irq-delivery` (12), `cap-transfer` (7).
 
 ---
 
@@ -573,7 +632,7 @@ Re-ground after any trace edit:
 | `assets/js/run-scenes.js` | The seven SVG scenes, their legends and text alternatives. Draws; decides nothing. |
 | `assets/js/run.js` | Controller: load, transport, URL state, step head, inspector, guarantees, invariants, sandbox. |
 | `assets/css/run.css` | Page and scene styles; all scene styling is by class and data attribute (CSP). |
-| `data/execution-traces.json` | The bundled fixture, schema v4. |
+| `data/execution-traces.json` | The bundled fixture, schema v5. |
 | `scripts/lib/trace-analysis.mjs` | Validator, `checkProofCoverage`, `transitionRoots`. |
 | `scripts/lib/trace-anchors.mjs` | Grounding: names → lines, kernel facts, engine tables. |
 | `scripts/validate-traces.mjs` | Bundle validation, line cross-check against `map-data.json`, proof coverage. |

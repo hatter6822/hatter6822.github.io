@@ -1,5 +1,5 @@
 /**
- * seLe4n Simulator — trace engine (schema v4).
+ * seLe4n Simulator — trace engine (schema v5).
  *
  * One implementation, two consumers. The browser loads this file before
  * run.js and reads `window.sele4nTraceEngine`; the Node tooling
@@ -47,7 +47,7 @@
 (function (root) {
   "use strict";
 
-  var SCHEMA_VERSION = 4;
+  var SCHEMA_VERSION = 5;
 
   var STEP_KINDS = ["boot", "syscall", "schedule", "timer", "interrupt", "fault"];
 
@@ -60,7 +60,7 @@
     "clockTick", "scCharge", "scRelease",
     "irqPatch",
     "capInsert", "capDelete", "capRevoke",
-    "untypedCarve", "untypedReset",
+    "untypedCarve",
     "vspaceMap", "vspaceUnmap",
     "auditAppend",
     "flowCheck", "vspaceReject", "note"
@@ -90,8 +90,48 @@
   /* `ThreadIpcState`, by the kernel's constructor names. */
   var IPC_STATES = ["ready", "blockedOnSend", "blockedOnReceive", "blockedOnCall", "blockedOnReply", "blockedOnNotification", "inactive"];
 
-  /* `SyscallRegisterLayout` on ARM64 (`arm64DefaultLayout`). */
-  var REGISTERS = { capPtr: "x0", msgInfo: "x1", msgRegs: ["x2", "x3", "x4", "x5"], syscallNum: "x7" };
+  /* `SyscallRegisterLayout` on ARM64 (`arm64DefaultLayout`): x6 is seL4-MCS's
+     `replyRegister`, the reply capability a receive names (WS-SX SX7.3). */
+  var REGISTERS = { capPtr: "x0", msgInfo: "x1", msgRegs: ["x2", "x3", "x4", "x5"], replyCap: "x6", syscallNum: "x7" };
+
+  /* seL4-MCS's eleven syscalls (`Syscall`, `syscall.xml`'s `api-mcs` set) by
+     `Syscall.number`: x7 holds the number negated, as a two's-complement word
+     (`Syscall.word`, Call -1 … Yield -11). x7 names one of these, never an
+     operation: the operation is selected from the syscall, the invoked
+     capability's type and the message label (WS-SX SX7). */
+  var SEL4_SYSCALLS = { call: 1, replyRecv: 2, nbSendRecv: 3, nbSendWait: 4, send: 5, nbSend: 6, recv: 7, nbRecv: 8, wait: 9, nbWait: 10, yield: 11 };
+  /* `SyscallId.label?`: the invocation label (seL4's generated
+     `invocation_label`, aarch64 MCS) that selects each labelled operation.
+     The IPC operations and the yield carry none: the capability's type, or the
+     syscall itself, selects them, and their label is the sender's data. */
+  var INVOCATION_LABEL = {
+    untypedRetype: 1, tcbSetPriority: 6, tcbSetMCPriority: 7, tcbSetIPCBuffer: 10, tcbSetSpace: 11, tcbSuspend: 12, tcbResume: 13,
+    tcbBindNotification: 14, tcbUnbindNotification: 15, cspaceRevoke: 18, cspaceDelete: 19, cspaceCopy: 21, cspaceMint: 22, cspaceMove: 23,
+    irqControlGet: 26, irqHandlerAck: 27, irqHandlerSetNotification: 28, irqHandlerClear: 29,
+    schedContextConfigure: 33, schedContextBind: 34, schedContextUnbind: 35, schedContextUnbindObject: 36, schedContextConsumed: 37, schedContextYieldTo: 38,
+    vspaceUnifyInstruction: 42, pageTableMap: 44, pageTableUnmap: 45, vspaceMap: 46, vspaceUnmap: 47,
+    asidControlMakePool: 53, asidPoolAssign: 54, serviceRegister: 57, serviceRevoke: 58, serviceQuery: 59, mintReplyCap: 60,
+    declassify: 61, auditRead: 62, auditDrain: 63, declassifySignal: 64, tcbSetAffinity: 66
+  };
+  function invocationLabel(syscallId) { return hasOwn(INVOCATION_LABEL, syscallId) ? INVOCATION_LABEL[syscallId] : null; }
+  /* `SyscallId.ofLabel?`, `label?`'s inverse. */
+  function operationOfLabel(label) {
+    for (var k in INVOCATION_LABEL) if (hasOwn(INVOCATION_LABEL, k) && INVOCATION_LABEL[k] === label) return k;
+    return null;
+  }
+  /* `Syscall.receiveCanReply`: the receives that read a reply capability from
+     x6 (seL4-MCS `handleRecv(_, true)`, `lookupReply`). A Wait passes none. */
+  var RECEIVE_CAN_REPLY = ["recv", "nbRecv", "replyRecv", "nbSendRecv"];
+  function receiveCanReply(trap) { return RECEIVE_CAN_REPLY.indexOf(trap) !== -1; }
+  /* `Syscall.isCall`: only a Call is answered with an error
+     (`handleInvocation`, `if (isCall) replyFromKernel_error`). A refused Send
+     resumes with the registers it trapped with (`SyscallOutcome.resumes`). */
+  function answersError(trap) { return trap === "call"; }
+  /* The x7 word of a syscall, `2^64 - number`, as hex. */
+  function syscallWordHex(number) {
+    var n = Number(number) || 0;
+    return "0x" + "ffffffffffff" + (0x10000 - n).toString(16);
+  }
 
   /* `MessageInfo` bounds (`maxMessageRegisters`, `maxExtraCaps`, `maxLabel`).
      The kernel's label is 52 bits wide (seL4's `seL4_MessageInfo_t`); the
@@ -116,21 +156,23 @@
   var PAGE_ALIGNED_KINDS = ["frame", "vspace", "pageTable"];
 
   var CAP_KINDS = ["endpoint", "notification", "cnode", "untyped", "frame", "vspace", "pageTable", "reply", "tcb", "schedContext",
-    "irqControl", "irqHandler", "auditTrail", "serviceRegistry", "schedControl"];
+    "irqControl", "irqHandler", "auditTrail", "serviceRegistry", "schedControl", "asidControl", "asidPool"];
 
   /* `syscallObjectKind?`: the kind of object a syscall's `.object` capability
      must name, by the engine's capability kinds (`vspace` is the kernel's
      `vspaceRoot`). A syscall absent from this table and from
      `SYSCALL_TARGET_KIND` invokes no object capability. Page_Map is an
      invocation of the frame capability, its address space extra capability 0
-     (seL4's `seL4_ARM_Page_Map`). */
+     (seL4's `seL4_ARM_Page_Map`), and so is Page_Unmap, which reads no word
+     (`vspaceUnmapFrameCap`). */
   var SYSCALL_OBJECT_KIND = {
     send: "endpoint", receive: "endpoint", call: "endpoint", replyRecv: "endpoint",
     notificationSignal: "notification", notificationWait: "notification",
     cspaceMint: "cnode", cspaceCopy: "cnode", cspaceMove: "cnode", cspaceDelete: "cnode", cspaceRevoke: "cnode", mintReplyCap: "cnode",
-    untypedRetype: "untyped", untypedReset: "untyped",
-    vspaceMap: "frame", vspaceUnmap: "vspace", vspaceUnifyInstruction: "vspace",
-    schedContextBind: "schedContext", schedContextUnbind: "schedContext", schedContextConsumed: "schedContext", schedContextYieldTo: "schedContext",
+    untypedRetype: "untyped",
+    vspaceMap: "frame", vspaceUnmap: "frame", vspaceUnifyInstruction: "vspace",
+    schedContextBind: "schedContext", schedContextUnbind: "schedContext", schedContextUnbindObject: "schedContext",
+    schedContextConsumed: "schedContext", schedContextYieldTo: "schedContext",
     tcbSuspend: "tcb", tcbResume: "tcb", tcbSetPriority: "tcb", tcbSetMCPriority: "tcb", tcbSetIPCBuffer: "tcb",
     tcbSetAffinity: "tcb", tcbBindNotification: "tcb", tcbUnbindNotification: "tcb", tcbSetSpace: "tcb",
     pageTableMap: "pageTable", pageTableUnmap: "pageTable"
@@ -146,9 +188,10 @@
     schedContextConfigure: "schedControl",
     irqControlGet: "irqControl",
     serviceRegister: "serviceRegistry", serviceRevoke: "serviceRegistry", serviceQuery: "serviceRegistry",
-    irqHandlerAck: "irqHandler", irqHandlerSetNotification: "irqHandler", irqHandlerClear: "irqHandler"
+    irqHandlerAck: "irqHandler", irqHandlerSetNotification: "irqHandler", irqHandlerClear: "irqHandler",
+    asidControlMakePool: "asidControl", asidPoolAssign: "asidPool"
   };
-  var NON_OBJECT_KINDS = ["reply", "irqControl", "irqHandler", "auditTrail", "serviceRegistry", "schedControl"];
+  var NON_OBJECT_KINDS = ["reply", "irqControl", "irqHandler", "auditTrail", "serviceRegistry", "schedControl", "asidControl", "asidPool"];
 
   /* `syscallReceivesOnCap`: the syscalls that receive on the invoked
      capability (seL4's `handleRecv`) and so look no extra capability up. */
@@ -157,12 +200,11 @@
   /* `truncationMinimum`: the message length below which the arm's decode
      answers `truncatedMessage` (`requireMessageLength`). Unlisted: 0. */
   var TRUNCATION_MIN = {
-    untypedRetype: 7,
-    cspaceMint: 6,
+    untypedRetype: 6, cspaceMint: 6,
     schedContextConfigure: 5, serviceRegister: 5, cspaceCopy: 5,
     cspaceMove: 4,
     vspaceMap: 3, irqControlGet: 3, auditRead: 3,
-    mintReplyCap: 2, vspaceUnmap: 2, vspaceUnifyInstruction: 2, pageTableMap: 2, tcbSetSpace: 2,
+    mintReplyCap: 2, vspaceUnifyInstruction: 2, pageTableMap: 2, tcbSetSpace: 2, asidControlMakePool: 2,
     cspaceDelete: 1, cspaceRevoke: 1, tcbSetPriority: 1, tcbSetMCPriority: 1, tcbSetIPCBuffer: 1, tcbSetAffinity: 1,
     auditDrain: 1
   };
@@ -464,9 +506,12 @@
         var child = op.child;
         if (!child || typeof child.id !== "string" || !(child.size > 0)) throw new Error("untypedCarve: child.id and child.size required");
         var via = untypedAuthority(s, op, "untypedCarve");
-        /* `retypeFromUntyped` refuses a child id that names an object the
-           store already holds, or one an untyped already records. */
-        if (objectExists(s, child.id)) throw new Error("untypedCarve: " + child.id + " already names an object (childIdCollision)");
+        /* The kernel draws each carved object's id from the free ids of the
+           range the untyped's own id lies in (`windowObjId`, `drawObjIds`;
+           WS-SX SX53.1): no word names it, and a drawn id names no object.
+           The trace names the id it drew; one already in use is no id the
+           pool could have handed out. */
+        if (objectExists(s, child.id)) throw new Error("untypedCarve: " + child.id + " already names an object, so no id pool held it free (drawObjIds)");
         if (!Array.isArray(ut.children)) ut.children = [];
         /* `retypeFreeIndex`: the capability's own free index while its slot
            has a derivation child, and 0 otherwise — a childless untyped
@@ -477,18 +522,6 @@
         ut.children.unshift({ id: child.id, kind: child.kind, offset: place.at, size: child.size });
         /* `setCapFreeIndex`: the authority capability's own word, in its slot. */
         capAt(s, via).freeIndex = place.at + child.size;
-        return s;
-      }
-      case "untypedReset": {
-        var ur = untyped(s, op.untyped);
-        if (!ur) throw new Error("untypedReset: unknown untyped " + op.untyped);
-        var rv = untypedAuthority(s, op, "untypedReset");
-        /* `untypedResetSlot`: refused while the slot has a derivation child or
-           the region records a carved object; otherwise one word, the
-           capability's free index, is written 0. Nothing is erased here: the
-           carved objects left with their final capabilities. */
-        if (cdtChildren(s, rv).length || (ur.children || []).length) throw new Error("untypedReset: " + op.untyped + " still has carved objects or derived capabilities (revocationRequired)");
-        capAt(s, rv).freeIndex = 0;
         return s;
       }
       case "vspaceMap": {
@@ -798,6 +831,36 @@
     if (hasOwn(SYSCALL_TARGET_KIND, syscallId)) return SYSCALL_TARGET_KIND[syscallId];
     return null;
   }
+
+  /* ── The operation a syscall selects (`Syscall.selectOperation`) ── */
+
+  /* seL4 selects what a trap does from x7's syscall, the type of the
+     capability x0 names and x1's label, never from a register that names an
+     operation (WS-SX SX7). An invoking syscall (`invocationOperation`): an
+     endpoint is sent to, a notification signalled and a reply capability
+     replied through, whatever the label; a failed lookup or an empty slot
+     selects the syscall's own IPC operation, whose gate then refuses it; any
+     other type is decoded by the label, and a label its type does not take
+     selects nothing (`null`, refused as seL4's `IllegalOperation`). A
+     receiving syscall (`receiveOperation`) waits on a notification and
+     receives on anything else; a ReplyRecv on an endpoint is the fused
+     reply-receive. `cap` is the capability x0 resolves to, or null. */
+  function selectOperation(trap, cap, label) {
+    if (!hasOwn(SEL4_SYSCALLS, trap)) return null;
+    if (trap === "yield") return "yield";
+    if (trap === "call" || trap === "send" || trap === "nbSend") {
+      var base = trap === "call" ? "call" : "send";
+      if (!cap) return base;
+      if (cap.kind === "reply") return "reply";
+      if (cap.kind === "endpoint") return base;
+      if (cap.kind === "notification") return "notificationSignal";
+      var op = operationOfLabel(Number(label));
+      return op && expectedKind(op) === cap.kind ? op : null;
+    }
+    var waits = !!cap && cap.kind === "notification";
+    if (trap === "replyRecv") return waits ? "notificationWait" : "replyRecv";
+    return waits ? "notificationWait" : "receive";
+  }
   /* The arms of the checked dispatch that put an information-flow gate in
      front of their operation. In `dispatchWithCapChecked`: the endpoint-keyed
      gate on the IPC syscalls, the lattice itself on a reply (replier →
@@ -805,15 +868,32 @@
      CNodes, and on a service registration. In `dispatchCapabilityOnlyChecked`:
      the two service arms that read or write the registration an endpoint
      records (a query runs only when the endpoint's label flows to the
-     caller's, a revoke only when the caller's flows to the endpoint's). Every
-     other capability-only arm (delete, CSpace revoke, the untyped,
-     address-space, interrupt and thread-control syscalls) runs none.
-     These are the kernel's thirteen `.policyGated` entries of
-     `enforcementBoundary`; the sync compares the two, and the arms that read
-     the labeling context, at the revision the trace is grounded in
+     caller's, a revoke only when the caller's flows to the endpoint's), the
+     notification bind (`bindNotificationChecked`), and two label gates in
+     front of capability-only operations: a scheduling-context bind
+     (`schedContextBindLabelGate`) and an ASID-pool assign
+     (`asidPoolAssignLabelGate`). Every other capability-only arm (delete,
+     CSpace revoke, the untyped, address-space, interrupt and thread-control
+     syscalls) runs none. Fourteen of these are the kernel's `.policyGated`
+     entries of `enforcementBoundary`; the sync compares the two, and the arms
+     that read the labeling context, at the revision the trace is grounded in
      (`checkEngineTables`). */
   var FLOW_GATED = ["send", "receive", "call", "reply", "replyRecv", "cspaceMint", "cspaceCopy", "cspaceMove",
-    "serviceRegister", "serviceQuery", "serviceRevoke", "notificationSignal", "notificationWait"];
+    "serviceRegister", "serviceQuery", "serviceRevoke", "notificationSignal", "notificationWait",
+    "tcbBindNotification", "schedContextBind", "asidPoolAssign"];
+  /* The gates that join only equal labels (`twoWayLabelGate`, v0.37.37): every
+     endpoint operation (`endpointFlowGate`), a notification wait and a
+     notification bind (`notificationFlowGate`), and the two label gates. A
+     one-way gate would let a higher thread queue on a lower object, where the
+     lower observer sees the queue and a later operation's result depends on
+     it. A signal, a reply, a CNode copy and the service gates stay one-way. */
+  var TWO_WAY_GATED = ["send", "receive", "call", "replyRecv", "notificationWait", "tcbBindNotification", "schedContextBind", "asidPoolAssign"];
+  function flowGateTwoWay(syscallId) { return TWO_WAY_GATED.indexOf(syscallId) !== -1; }
+  /* What the step's gate answers for a flow `src → dst`: `securityFlowsTo`
+     both ways for a two-way gate, one way otherwise. */
+  function flowGateAdmits(syscallId, src, dst) {
+    return flowGateTwoWay(syscallId) ? flowsTo(src, dst) && flowsTo(dst, src) : flowsTo(src, dst);
+  }
   /* The arms that read the labeling context for something other than that
      gate: a declassification proceeds only where the lattice denies (its
      policy is the context's), and the audit pair reads the monitor clearance. */
@@ -1294,7 +1374,6 @@
         case "capInsert": add(op.slot); add(op.parent); break;
         case "capDelete": case "capRevoke": add(op.slot); break;
         case "untypedCarve": add(op.untyped); add(op.slot); if (op.child) add(op.child.id); break;
-        case "untypedReset": add(op.untyped); add(op.slot); break;
         case "vspaceMap": add(op.vspace); if (op.mapping) add(op.vspace + "@" + op.mapping.vaddr); break;
         case "vspaceUnmap": case "vspaceReject": add(op.vspace); add(op.vspace + "@" + op.vaddr); break;
         case "auditAppend": add("audit"); break;
@@ -1580,6 +1659,17 @@
     timerTickOps: timerTickOps,
     yieldOps: yieldOps,
     flowGated: flowGated,
+    flowGateTwoWay: flowGateTwoWay,
+    flowGateAdmits: flowGateAdmits,
+    TWO_WAY_GATED: TWO_WAY_GATED,
+    SEL4_SYSCALLS: SEL4_SYSCALLS,
+    INVOCATION_LABEL: INVOCATION_LABEL,
+    invocationLabel: invocationLabel,
+    operationOfLabel: operationOfLabel,
+    selectOperation: selectOperation,
+    receiveCanReply: receiveCanReply,
+    answersError: answersError,
+    syscallWordHex: syscallWordHex,
     flowDeniedError: flowDeniedError,
     interruptOps: interruptOps,
     orBits: orBits,
