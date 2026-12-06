@@ -1,5 +1,5 @@
 /**
- * Trace schema v4: the shared engine (assets/js/trace-engine.js), the
+ * Trace schema v5: the shared engine (assets/js/trace-engine.js), the
  * validator that re-runs every gate a step claims, and the grounding helpers.
  *
  * Most validator tests start from the bundled document and break one thing,
@@ -31,6 +31,7 @@ import {
   matchArmTable,
   POLICY_GATED_OPERATIONS,
   requiredRightTable,
+  invocationLabelTable,
   syscallNumberTable
 } from './trace-anchors.mjs';
 
@@ -46,9 +47,9 @@ const hasError = (data, fragment) => {
 
 /* ── The bundled document ───────────────────────────────────── */
 
-test('the bundled traces are schema v4, valid, grounded and fold cleanly', () => {
-  assert.equal(BUNDLED.schemaVersion, 4);
-  assert.equal(engine.SCHEMA_VERSION, 4);
+test('the bundled traces are schema v5, valid, grounded and fold cleanly', () => {
+  assert.equal(BUNDLED.schemaVersion, 5);
+  assert.equal(engine.SCHEMA_VERSION, 5);
   assert.deepEqual(errorsOf(bundled()), []);
   assert.match(BUNDLED.sourceRef, /^[0-9a-f]{40}$/);
   for (const sc of BUNDLED.scenarios) {
@@ -72,7 +73,7 @@ test('the validator rejects another schema version and an unknown source', () =>
   const data = bundled();
   data.schemaVersion = 3;
   data.source = 'live';
-  hasError(data, 'schemaVersion must be 4');
+  hasError(data, 'schemaVersion must be 5');
   hasError(data, 'source must be one of kernel, fixture');
 });
 
@@ -243,7 +244,19 @@ test('a flow check that disagrees with the lattice is caught', () => {
   const st = scenario(data, 'information-flow').steps.find((s) => s.delta.ops.some((o) => o.op === 'flowCheck'));
   const fc = st.delta.ops.find((o) => o.op === 'flowCheck');
   fc.allowed = !fc.allowed;
-  hasError(data, 'securityFlowsTo');
+  // An endpoint send is gated two-way since 0.37.37 (`twoWayLabelGate`).
+  assert.equal(st.syscall.id, 'send');
+  hasError(data, 'twoWayLabelGate');
+  // A signal still asks one way.
+  const oneWay = bundled();
+  const sig = scenario(oneWay, 'information-flow').steps.find((s) => s.kind === 'syscall' && s.syscall.id === 'notificationSignal');
+  sig.delta.ops.find((o) => o.op === 'flowCheck').allowed = false;
+  hasError(oneWay, 'securityFlowsTo');
+});
+
+test('the two-way gate admits only equal labels; the one-way gate follows the lattice', () => {
+  assert.ok(['send', 'receive', 'call', 'replyRecv', 'notificationWait', 'tcbBindNotification', 'schedContextBind', 'asidPoolAssign'].every(engine.flowGateTwoWay));
+  assert.ok(!['reply', 'notificationSignal', 'cspaceMint', 'cspaceCopy', 'serviceRegister'].some(engine.flowGateTwoWay));
 });
 
 test('the arm decides whether a flow gate runs: a gated arm shows it, an ungated one records no check', () => {
@@ -522,7 +535,7 @@ test('capDelete splices children up to the parent; capRevoke keeps the capabilit
   assert.throws(() => applyOp(s, { op: 'capInsert', slot: 'cn.sup/1', cap: cap([]) }), /occupied/);
 });
 
-test('untypedCarve carves at the capability\'s free index, aligned; a reset waits for the revoke', () => {
+test('untypedCarve carves at the capability\'s free index, aligned; a childless slot carves from 0', () => {
   const s = cloneState(scenario(BUNDLED, 'untyped-retype').initialState);
   const u = s.untyped[0];
   const via = 'cn.mgr/1';
@@ -541,15 +554,28 @@ test('untypedCarve carves at the capability\'s free index, aligned; a reset wait
   assert.equal(u.children[0].offset, 8192);
   assert.equal(cap.freeIndex, 16384);
   assert.throws(() => applyOp(s, { op: 'untypedCarve', untyped: u.id, slot: via, child: { id: 'big', kind: 'frame', size: 4096 } }), /untypedRegionExhausted/);
-  // `untypedResetSlot` refuses while the slot has a derivation child.
-  assert.throws(() => applyOp(s, { op: 'untypedReset', untyped: u.id, slot: via }), /revocationRequired/);
+  // There is no reset invocation any more (WS-SX retired `untypedReset`).
+  assert.throws(() => applyOp(s, { op: 'untypedReset', untyped: u.id, slot: via }), /unknown op/);
   // Revoking deletes the last capability to each carved object, which retires
-  // it (`retireCarvedObject`); only then is the reset one write.
+  // it (`retireCarvedObject`), and leaves the slot childless.
   applyOp(s, { op: 'capRevoke', slot: via });
   assert.deepEqual(u.children, []);
   assert.equal(cap.freeIndex, 16384, 'the revoke does not move the free index');
-  applyOp(s, { op: 'untypedReset', untyped: u.id, slot: via });
-  assert.equal(cap.freeIndex, 0);
+  // `retypeFreeIndex`: a carve through a childless slot starts at 0 — the
+  // region is reset by the carve itself.
+  applyOp(s, { op: 'untypedCarve', untyped: u.id, slot: via, child: { id: 'k3', kind: 'frame', size: 4096 } });
+  assert.equal(u.children[0].offset, 0);
+  assert.equal(cap.freeIndex, 4096);
+});
+
+test('Page_Unmap is invoked on the frame and unmaps exactly where that frame is mapped', () => {
+  const unmap = step(BUNDLED, 'vspace-wx', 4);
+  assert.equal(unmap.syscall.id, 'vspaceUnmap');
+  assert.deepEqual(unmap.syscall.args, [], 'it reads no word');
+  assert.ok(!unmap.path.some((s) => s.stage === 'rights'), 'and checks no right');
+  const data = bundled();
+  step(data, 'vspace-wx', 4).delta.ops[0].vaddr = '0x7f0000';
+  hasError(data, 'Page_Unmap unmaps where');
 });
 
 test('vspaceMap caches when asked; vspaceUnmap shoots the entry down; vspaceReject is an event', () => {
@@ -595,7 +621,7 @@ function anchorDoc() {
         { index: 0, kind: 'boot', outcome: { status: 'ok' } },
         {
           index: 1, kind: 'syscall', sourceRefs: [ref('send')],
-          syscall: { id: 'send', number: 0, requiredRight: 'write' },
+          syscall: { id: 'send', trap: 'send', number: 5, msgInfo: { label: 0, length: 0 }, requiredRight: 'write' },
           path: [{ stage: 'entry', ref: ref('entry') }, { stage: 'lookup', ref: ref('lookup') }, { stage: 'operation', ref: ref('send') }],
           outcome: { status: 'error', error: 'illegalAuthority' }
         }
@@ -619,11 +645,14 @@ const DEMO_SOURCES = {
     'end Demo'
   ].join('\n'),
   'SeLe4n/Model/Object/Types.lean': [
-    'inductive SyscallId where', '  | send', '  | receive', '  deriving Repr', '',
-    'namespace SyscallId', 'def toNat : SyscallId → Nat', '  | .send => 0', '  | .receive => 1', '', 'end SyscallId'
+    'inductive Syscall where', '  | call', '  | send', '  deriving Repr', '',
+    'namespace Syscall', 'def number : Syscall → Nat', '  | .call => 1', '  | .send => 5', 'end Syscall', '',
+    'inductive SyscallId where', '  | send', '  | receive', '  | cspaceMint', '  deriving Repr', '',
+    'namespace SyscallId', 'def toNat : SyscallId → Nat', '  | .send => 0', '  | .receive => 1', '  | .cspaceMint => 2', '',
+    'def label? : SyscallId → Option Nat', '  | .send => none', '  | .receive => none', '  | .cspaceMint => some 22', '', 'end SyscallId'
   ].join('\n'),
   'SeLe4n/Model/KernelError.lean': 'inductive KernelError where\n  | illegalAuthority\n  | invalidCapability\n  deriving Repr\n',
-  'SeLe4n/Kernel/API.lean': 'def syscallRequiredRight : SyscallId → AccessRight\n  | .send => .write\n  | .receive => .read\n\ndef other := 0\n'
+  'SeLe4n/Kernel/API.lean': 'def syscallRequiredRight : SyscallId → Option AccessRight\n  | .send => some .write\n  | .receive => some .read\n  | .cspaceMint => none\n\ndef other := 0\n'
 };
 const readDemo = (path) => DEMO_SOURCES[path];
 
@@ -653,22 +682,30 @@ test('anchorTraceRefs stamps the line, skips comments, and reports what it canno
   assert.equal(missing.scenarios[0].steps[1].sourceRefs[0].line, undefined);
 });
 
-test('requiredRightTable and syscallNumberTable read the kernel\'s own match arms', () => {
-  assert.deepEqual(requiredRightTable(DEMO_SOURCES['SeLe4n/Kernel/API.lean']), { send: 'write', receive: 'read' });
+test('requiredRightTable, syscallNumberTable and invocationLabelTable read the kernel\'s own match arms', () => {
+  assert.deepEqual(requiredRightTable(DEMO_SOURCES['SeLe4n/Kernel/API.lean']), { send: 'write', receive: 'read', cspaceMint: null });
   assert.equal(requiredRightTable('def unrelated := 0'), undefined);
-  assert.deepEqual(syscallNumberTable(DEMO_SOURCES['SeLe4n/Model/Object/Types.lean']), { send: 0, receive: 1 });
+  // x7 names an seL4-MCS syscall (`Syscall.number`), not an operation.
+  assert.deepEqual(syscallNumberTable(DEMO_SOURCES['SeLe4n/Model/Object/Types.lean']), { call: 1, send: 5 });
   assert.equal(syscallNumberTable('def unrelated := 0'), undefined);
+  assert.deepEqual(invocationLabelTable(DEMO_SOURCES['SeLe4n/Model/Object/Types.lean']), { send: null, receive: null, cspaceMint: 22 });
+  assert.equal(invocationLabelTable('def unrelated := 0'), undefined);
 });
 
-test('checkTraceKernelFacts rejects an unknown syscall, a wrong x7, a wrong right and an unknown error', () => {
+test('checkTraceKernelFacts rejects an unknown syscall, a wrong trap or x7, a wrong label, a wrong right and an unknown error', () => {
   assert.deepEqual(checkTraceKernelFacts(anchorDoc(), readDemo), []);
   const data = anchorDoc();
   data.scenarios[0].steps[1].syscall.requiredRight = 'grant';
-  data.scenarios[0].steps[1].syscall.number = 5;
+  data.scenarios[0].steps[1].syscall.number = 1;
   data.scenarios[0].steps.push({ index: 2, kind: 'syscall', syscall: { id: 'declassifyStore', requiredRight: 'write' }, outcome: { status: 'error', error: 'noSuchError' } });
+  data.scenarios[0].steps.push({ index: 3, kind: 'syscall', syscall: { id: 'cspaceMint', trap: 'call', number: 1, msgInfo: { label: 21 }, requiredRight: 'grant' }, outcome: { status: 'ok' } });
+  data.scenarios[0].steps.push({ index: 4, kind: 'syscall', syscall: { id: 'receive', trap: 'recv', number: 7, requiredRight: 'read' }, outcome: { status: 'ok' } });
   const issues = checkTraceKernelFacts(data, readDemo);
   assert.ok(issues.some((m) => m.includes('send requires "write"')));
-  assert.ok(issues.some((m) => m.includes('x7 = 5, but SyscallId.toNat .send = 0')));
+  assert.ok(issues.some((m) => m.includes('x7 = -1, but Syscall.number .send = 5')));
+  assert.ok(issues.some((m) => m.includes('cspaceMint is selected by invocation label 22')));
+  assert.ok(issues.some((m) => m.includes('cspaceMint requires no right')));
+  assert.ok(issues.some((m) => m.includes('trap "recv" is not a Syscall constructor')));
   assert.ok(issues.some((m) => m.includes('"declassifyStore" is not a SyscallId constructor')));
   assert.ok(issues.some((m) => m.includes('"noSuchError" is not a KernelError constructor')));
   assert.ok(checkTraceKernelFacts(anchorDoc(), () => undefined).length >= 3);
@@ -695,7 +732,13 @@ test('matchArmTable reads multi-pattern arms that run over lines, and a wildcard
 
 test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, entry for entry', () => {
   const read = (path) => ({
-    'SeLe4n/Model/Object/Types.lean': 'inductive SyscallId where\n  | send\n  | cspaceMint\n  | reply\n  | yield\n  deriving Repr\n',
+    'SeLe4n/Model/Object/Types.lean': [
+      'inductive Syscall where', '  | call', '  deriving Repr', '',
+      'def number : Syscall → Nat',
+      ...Object.entries(engine.SEL4_SYSCALLS).map(([trap, n]) => `  | .${trap} => ${n}`), '',
+      'inductive SyscallId where', '  | send', '  | cspaceMint', '  | reply', '  | yield', '  deriving Repr', '',
+      'def label? : SyscallId → Option Nat', '  | .cspaceMint => some 22', '  | .send | .reply | .yield => none', ''
+    ].join('\n'),
     'SeLe4n/Kernel/API.lean': [
       'def syscallObjectKind? : SyscallId → Option KernelObjectType',
       '  | .send => some .endpoint', '  | .cspaceMint => some .cnode', '  | .reply | .yield => none', '',
@@ -705,6 +748,7 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
       '  | .replyCap _ => sid == .reply',
       '  | .auditTrail _ =>', '      sid == .auditRead || sid == .auditDrain || sid == .declassify || sid == .declassifySignal',
       '  | .schedControl _ => sid == .schedContextConfigure', '  | .irqControl _ => sid == .irqControlGet',
+      '  | .asidControl _ => sid == .asidControlMakePool', '  | .asidPool _ => sid == .asidPoolAssign',
       '  | .serviceRegistry _ =>', '      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery',
       '  | .irqHandler _ =>', '      sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear',
       '  | .cnodeSlotWord word => false', '',
@@ -724,7 +768,7 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
     ].join('\n'),
     'SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean': [
       'def enforcementBoundary : List EnforcementClass :=',
-      '  [ ' + Object.values(POLICY_GATED_OPERATIONS).map((name) => `.policyGated "${name}"`).join('\n  , '),
+      '  [ ' + Object.values(POLICY_GATED_OPERATIONS).filter(Boolean).map((name) => `.policyGated "${name}"`).join('\n  , '),
       '  -- .policyGated "commentedOut"',
       '  , .capabilityOnly "cspaceRevoke"', '  ]', ''
     ].join('\n'),
@@ -737,6 +781,11 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
   assert.ok(issues.some((m) => m.includes('truncationMinimum .send is 0')));
   assert.ok(issues.some((m) => m.includes('syscallObjectKind? .send is endpoint')));
   assert.ok(checkEngineTables(engine, () => undefined).length >= 1);
+  // The ABI: the label that selects an operation and the number x7 carries.
+  const relabelled = { ...engine, invocationLabel: (id) => (id === 'cspaceMint' ? 21 : engine.invocationLabel(id)), SEL4_SYSCALLS: { ...engine.SEL4_SYSCALLS, call: 2 } };
+  const abi = checkEngineTables(relabelled, read);
+  assert.ok(abi.some((m) => m.includes('SyscallId.label? .cspaceMint is 22')), abi.join('\n'));
+  assert.ok(abi.some((m) => m.includes('Syscall.number .call is 1')), abi.join('\n'));
 
   // The flow table is held to the dispatcher and to the kernel's own table.
   const ungated = { ...engine, FLOW_GATED: engine.FLOW_GATED.filter((id) => id !== 'cspaceMint') };
@@ -769,11 +818,13 @@ test('dispatchArms reads the outermost arms of a dispatcher, nested matches and 
 /* ── Schema v4: the type gate, the arm's stages, whole entries ── */
 
 test('the type gate is recomputed: a capability of the wrong type is refused before any right', () => {
-  const refused = step(BUNDLED, 'irq-delivery', 11);
+  // A Wait on a CNode capability selects the receive, which takes only an endpoint.
+  const refused = step(BUNDLED, 'capability-gate', 3);
+  assert.equal(refused.syscall.id, 'receive');
   assert.equal(refused.path.find((s) => s.stage === 'type').result, 'fail');
   assert.equal(refused.outcome.error, 'invalidCapability');
   const data = bundled();
-  const st = step(data, 'irq-delivery', 11);
+  const st = step(data, 'capability-gate', 3);
   st.path.find((s) => s.stage === 'type').result = 'pass';
   hasError(data, 'does not invoke (syscallTargetAccepted)');
   const ok = bundled();
@@ -793,12 +844,16 @@ test('the type gate is recomputed: a capability of the wrong type is refused bef
   assert.equal(engine.targetAccepted('yield', { kind: 'endpoint' }), false);
 });
 
-test('every syscall but the yield runs lookup, type and rights, and ends at the operation', () => {
+test('every syscall but the yield runs lookup and type, rights where one is required, and ends at the operation', () => {
   for (const sc of BUNDLED.scenarios) for (const st of sc.steps) {
     if (st.kind !== 'syscall') continue;
     const stages = st.path.map((s) => s.stage);
+    // `syscallRequiredRight` is `none` for the untyped retype, the frame map
+    // and unmap and the scheduling-context bind: seL4 checks no right there.
+    const gates = st.syscall.requiredRight ? ['entry', 'decode', 'lookup', 'type', 'rights'] : ['entry', 'decode', 'lookup', 'type'];
     if (st.syscall.id === 'yield') assert.deepEqual(stages, ['entry', 'decode', 'operation']);
-    else assert.deepEqual(stages.slice(0, 5), ['entry', 'decode', 'lookup', 'type', 'rights'], `${sc.id} step ${st.index}`);
+    else assert.deepEqual(stages.slice(0, gates.length), gates, `${sc.id} step ${st.index}`);
+    if (!st.syscall.requiredRight) assert.ok(!stages.includes('rights'), `${sc.id} step ${st.index} checks no right`);
     assert.equal(stages[stages.length - 1], 'operation');
   }
   const data = bundled();
@@ -823,10 +878,10 @@ test('the arm\'s stages may come in the arm\'s order, but not before the rights 
 test('a message shorter than the arm\'s minimum is refused as truncated, and only then', () => {
   const data = bundled();
   const st = step(data, 'untyped-retype', 1);
-  st.syscall.msgInfo.length = 6;
+  st.syscall.msgInfo.length = 5;
   st.syscall.ipcBuffer.pop();
   hasError(data, 'is refused with truncatedMessage at the args stage');
-  assert.equal(engine.truncationMinimum('untypedRetype'), 7, "seL4's six words and the model's object id");
+  assert.equal(engine.truncationMinimum('untypedRetype'), 6, "seL4's six words; the child's id is drawn from the pool, not named");
   assert.equal(engine.truncationMinimum('send'), 0);
 });
 
@@ -1044,9 +1099,10 @@ test('deriving an untyped capability follows seL4: refused over a child, the cop
   applyOp(t, { op: 'untypedCarve', untyped: 'ut.pool', slot: 'cn.mgr/1', child: { id: 'ut.kid', kind: 'untyped', size: 4096 } });
   applyOp(t, { op: 'capInsert', slot: 'cn.mgr/2', parent: 'cn.mgr/1', cap: { kind: 'untyped', target: 'ut.kid', rights: ['read', 'retype'], derivation: 'retype' } });
   assert.equal(engine.capAt(t, 'cn.mgr/1').freeIndex, 4096);
-  // retypeFromUntyped: a child id that already names an object is a collision.
-  assert.throws(() => applyOp(t, { op: 'untypedCarve', untyped: 'ut.pool', slot: 'cn.mgr/1', child: { id: 'ut.kid', kind: 'frame', size: 4096 } }), /childIdCollision/);
-  assert.throws(() => applyOp(t, { op: 'untypedCarve', untyped: 'ut.pool', slot: 'cn.mgr/1', child: { id: 'ut.pool', kind: 'frame', size: 4096 } }), /childIdCollision/);
+  // drawObjIds: the pool hands out only free ids, so a child id that already
+  // names an object is no id the kernel could have drawn.
+  assert.throws(() => applyOp(t, { op: 'untypedCarve', untyped: 'ut.pool', slot: 'cn.mgr/1', child: { id: 'ut.kid', kind: 'frame', size: 4096 } }), /drawObjIds/);
+  assert.throws(() => applyOp(t, { op: 'untypedCarve', untyped: 'ut.pool', slot: 'cn.mgr/1', child: { id: 'ut.pool', kind: 'frame', size: 4096 } }), /drawObjIds/);
 });
 
 test('an issuing invocation installs where its arguments say, under the root named as extra capability 0', () => {
@@ -1085,7 +1141,10 @@ test('the type gate and the flow table agree with the checked dispatch on the se
   // dispatchCapabilityOnlyChecked (API.lean): the query and the revoke are the
   // two capability-only arms that run a flow gate.
   assert.ok(engine.flowGated('serviceQuery') && engine.flowGated('serviceRevoke') && engine.flowGated('serviceRegister'));
-  assert.equal(engine.FLOW_GATED.length, 13);
+  // Plus the notification bind and the two label gates WS-SX put in front of
+  // capability-only arms (scheduling-context bind, ASID-pool assign).
+  assert.ok(['tcbBindNotification', 'schedContextBind', 'asidPoolAssign'].every(engine.flowGated));
+  assert.equal(engine.FLOW_GATED.length, 16);
   assert.ok(engine.CONTEXT_ARMS_UNGATED.every((id) => !engine.flowGated(id)));
 });
 

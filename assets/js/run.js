@@ -600,7 +600,6 @@
       case "capDelete": return tt("run.op_cap_delete", "Delete {{slot}}; its children move up to its parent", { slot: op.slot });
       case "capRevoke": return tt("run.op_cap_revoke", "Revoke everything derived from {{slot}} (the slot stays)", { slot: op.slot });
       case "untypedCarve": return tt("run.op_carve", "Carve {{kind}} {{id}} ({{size}}) from {{ut}}", { kind: op.child.kind, id: op.child.id, size: bytes(op.child.size), ut: n(op.untyped) });
-      case "untypedReset": return tt("run.op_reset", "Reset {{ut}}: free index to 0", { ut: n(op.untyped) });
       case "vspaceMap": return tt("run.op_map", "Map {{va}} → {{frame}} [{{perms}}]", { va: op.mapping.vaddr, frame: n(op.mapping.frame), perms: op.mapping.perms });
       case "vspaceUnmap": return tt("run.op_unmap", "Unmap {{va}} and shoot down its TLB entry", { va: op.vaddr });
       case "vspaceReject": return tt("run.op_reject", "Mapping {{va}} [{{perms}}] refused: writable and executable", { va: op.vaddr, perms: op.perms });

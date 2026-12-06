@@ -477,6 +477,18 @@ function checkArmEffects(step, pre, r, stp, errors) {
     }
   }
 
+  /* Page_Unmap is an invocation of the frame capability too, and reads no
+     word (`vspaceUnmapFrameCap`): what it unmaps is where that frame is
+     mapped, so the step's unmaps must be exactly the frame's mappings. */
+  if (call.id === 'vspaceUnmap' && ok) {
+    const want = [];
+    (pre.vspaces || []).forEach((vs) => (vs.mappings || []).forEach((m) => { if (m.frame === r.cap.target) want.push(`${vs.id}@${m.vaddr}`); }));
+    const got = ops.filter((o) => o.op === 'vspaceUnmap').map((o) => `${o.vspace}@${o.vaddr}`);
+    if (want.slice().sort().join(',') !== got.slice().sort().join(',')) {
+      errors.push(`${stp}: Page_Unmap unmaps where ${r.cap.target} is mapped (${want.join(', ') || 'nowhere'}); the step unmaps ${got.join(', ') || 'nothing'}`);
+    }
+  }
+
   /* `updateCapData` (seL4's Mint): a badged endpoint or notification is never
      rebadged, whatever the badge word, zero included; it is refused
      `illegalState` (`mintDerivedCap_rebadge_refused`). The source is slot

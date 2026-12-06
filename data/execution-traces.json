@@ -2,7 +2,7 @@
   "schemaVersion": 5,
   "source": "fixture",
   "generator": "hand-authored-reference-fixture",
-  "disclaimer": "Reference fixture in the simulator trace schema (v4). The scenarios are written by hand, but every function, theorem, predicate, right, syscall number and error they name is the kernel's own: the sync resolves each declaration in the pinned seLe4n checkout and fails if one is missing. The validator re-runs every capability lookup, type check, rights check, flow check and scheduling decision against the state, recomputes every timer tick, reschedule and interrupt whole, and refuses a trace that disagrees. The kernel does not yet export JSON traces; when it does (source == \"kernel\"), steps become a replay of a real run.",
+  "disclaimer": "Reference fixture in the simulator trace schema (v5). The scenarios are written by hand, but every function, theorem, predicate, right, seL4 syscall, invocation label and error they name is the kernel's own: the sync resolves each declaration in the pinned seLe4n checkout and fails if one is missing. The validator recomputes which operation each syscall selects from the capability and the label, re-runs every capability lookup, type check, rights check, flow check and scheduling decision against the state, recomputes every timer tick, reschedule and interrupt whole, and refuses a trace that disagrees. The kernel does not yet export JSON traces; when it does (source == \"kernel\"), steps become a replay of a real run.",
   "leanToolchain": "4.28.0",
   "generatedAt": "2026-11-12T23:40:49Z",
   "propertyCatalog": [
@@ -1568,7 +1568,7 @@
               "result": "pass"
             }
           ],
-          "narrative": "x0 = 1 walks the server's CSpace to slot 1, the endpoint capability, which carries the read right a receive needs. The flow gate admits endpoint → server. Because msgInfo.length is 1, x2 names a reply object: slot 2 resolves to it. No sender is queued, so the server joins the endpoint's receive queue, stashes the reply object for the next caller, and leaves the core.",
+          "narrative": "x0 = 1 walks the server's CSpace to slot 1, the endpoint capability, which carries the read right a receive needs. The flow gate admits endpoint → server. The syscall is seL4_Recv, which may name a reply object, and x6 does: slot 2 resolves to it. No sender is queued, so the server joins the endpoint's receive queue, stashes the reply object for the next caller, and leaves the core.",
           "delta": {
             "ops": [
               {
@@ -2302,6 +2302,17 @@
                 "rights": [
                   "read"
                 ]
+              },
+              "2": {
+                "kind": "cnode",
+                "target": "cn.app",
+                "rights": [
+                  "read",
+                  "write",
+                  "grant"
+                ],
+                "guardWidth": 60,
+                "guard": 0
               }
             }
           }
@@ -2327,7 +2338,7 @@
           "kind": "boot",
           "title": "Initial state",
           "traceTag": "BOOT",
-          "narrative": "The app thread's CSpace is a 16-slot CNode with a 4-bit guard of 0, so a CPtr's low 8 bits are its address: the top 4 must match the guard and the bottom 4 pick the slot. Slot 1 holds an endpoint capability with the read right only.",
+          "narrative": "The app thread's CSpace is a 16-slot CNode with a 4-bit guard of 0, so a CPtr's low 8 bits are its address: the top 4 must match the guard and the bottom 4 pick the slot. Slot 1 holds an endpoint capability with the read right only, and slot 2 a capability to the CNode itself.",
           "delta": {
             "ops": []
           },
@@ -2587,6 +2598,115 @@
         {
           "index": 3,
           "core": 0,
+          "sourceRefs": [
+            {
+              "name": "receiveOperation",
+              "module": "SeLe4n.Kernel.Architecture.SyscallSelect"
+            },
+            {
+              "name": "syscallInvokeTyped",
+              "module": "SeLe4n.Kernel.API"
+            }
+          ],
+          "kind": "syscall",
+          "title": "app: wait on its CNode capability",
+          "traceTag": "WAIT",
+          "actor": "app",
+          "syscall": {
+            "id": "receive",
+            "trap": "wait",
+            "number": 9,
+            "msgInfo": {
+              "length": 0,
+              "extraCaps": 0,
+              "label": 0
+            },
+            "args": [],
+            "capPtr": 2,
+            "requiredRight": "read"
+          },
+          "path": [
+            {
+              "stage": "entry",
+              "label": "Checked syscall entry",
+              "ref": {
+                "name": "syscallEntryChecked",
+                "module": "SeLe4n.Kernel.API"
+              },
+              "result": "pass"
+            },
+            {
+              "stage": "decode",
+              "label": "Decode x0, x1 and x7 from the register file",
+              "ref": {
+                "name": "decodeSyscallArgsFromState",
+                "module": "SeLe4n.Kernel.Architecture.RegisterDecode"
+              },
+              "result": "pass"
+            },
+            {
+              "stage": "lookup",
+              "label": "Resolve x0 from the caller's CSpace root (slot 2)",
+              "ref": {
+                "name": "syscallResolveCap",
+                "module": "SeLe4n.Kernel.API"
+              },
+              "result": "pass"
+            },
+            {
+              "stage": "type",
+              "label": "Check the capability type: a receive takes an endpoint",
+              "ref": {
+                "name": "syscallTargetAccepted",
+                "module": "SeLe4n.Kernel.API"
+              },
+              "result": "fail",
+              "error": "invalidCapability"
+            },
+            {
+              "stage": "rights",
+              "label": "Require the read right",
+              "ref": {
+                "name": "syscallRequiredRight",
+                "module": "SeLe4n.Kernel.API"
+              },
+              "result": "skip"
+            },
+            {
+              "stage": "flow",
+              "label": "Endpoint → receiver flow gate",
+              "ref": {
+                "name": "endpointFlowGate",
+                "module": "SeLe4n.Kernel.InformationFlow.Policy"
+              },
+              "result": "skip"
+            },
+            {
+              "stage": "operation",
+              "label": "Receive",
+              "ref": {
+                "name": "endpointReceiveDualWithCapsOnCore",
+                "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply"
+              },
+              "result": "skip"
+            }
+          ],
+          "narrative": "x0 = 2 resolves to the app's own CNode capability. A Wait on anything that is not a notification selects the receive, and the receive takes only an endpoint, so the type gate refuses it with invalidCapability before any right is checked. Nothing changes.",
+          "delta": {
+            "ops": []
+          },
+          "outcome": {
+            "status": "error",
+            "error": "invalidCapability"
+          },
+          "guarantees": [
+            "authority",
+            "failureAtomic"
+          ]
+        },
+        {
+          "index": 4,
+          "core": 0,
           "sourceRefs": [],
           "kind": "syscall",
           "title": "app: receive, which the capability allows",
@@ -2677,7 +2797,7 @@
               "result": "pass"
             }
           ],
-          "narrative": "The same capability does carry read, which is what a receive needs. msgInfo.length is 0, so the receive names no reply object. Nothing is queued on the endpoint, so the app blocks on it and leaves the core.",
+          "narrative": "Slot 1's capability does carry read, which is what a receive needs. A Wait carries no reply capability (only Recv, NBRecv and ReplyRecv name one in x6). Nothing is queued on the endpoint, so the app blocks on it and leaves the core.",
           "delta": {
             "ops": [
               {
@@ -2719,7 +2839,7 @@
           ]
         },
         {
-          "index": 4,
+          "index": 5,
           "core": 0,
           "sourceRefs": [
             {
