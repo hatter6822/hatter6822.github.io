@@ -2601,11 +2601,13 @@
           "sourceRefs": [
             {
               "name": "receiveOperation",
-              "module": "SeLe4n.Kernel.Architecture.SyscallSelect"
+              "module": "SeLe4n.Kernel.Architecture.SyscallSelect",
+              "line": 167
             },
             {
               "name": "syscallInvokeTyped",
-              "module": "SeLe4n.Kernel.API"
+              "module": "SeLe4n.Kernel.API",
+              "line": 1582
             }
           ],
           "kind": "syscall",
@@ -2631,7 +2633,8 @@
               "label": "Checked syscall entry",
               "ref": {
                 "name": "syscallEntryChecked",
-                "module": "SeLe4n.Kernel.API"
+                "module": "SeLe4n.Kernel.API",
+                "line": 9800
               },
               "result": "pass"
             },
@@ -2640,7 +2643,8 @@
               "label": "Decode x0, x1 and x7 from the register file",
               "ref": {
                 "name": "decodeSyscallArgsFromState",
-                "module": "SeLe4n.Kernel.Architecture.RegisterDecode"
+                "module": "SeLe4n.Kernel.Architecture.RegisterDecode",
+                "line": 290
               },
               "result": "pass"
             },
@@ -2649,7 +2653,8 @@
               "label": "Resolve x0 from the caller's CSpace root (slot 2)",
               "ref": {
                 "name": "syscallResolveCap",
-                "module": "SeLe4n.Kernel.API"
+                "module": "SeLe4n.Kernel.API",
+                "line": 317
               },
               "result": "pass"
             },
@@ -2658,7 +2663,8 @@
               "label": "Check the capability type: a receive takes an endpoint",
               "ref": {
                 "name": "syscallTargetAccepted",
-                "module": "SeLe4n.Kernel.API"
+                "module": "SeLe4n.Kernel.API",
+                "line": 1511
               },
               "result": "fail",
               "error": "invalidCapability"
@@ -2668,7 +2674,8 @@
               "label": "Require the read right",
               "ref": {
                 "name": "syscallRequiredRight",
-                "module": "SeLe4n.Kernel.API"
+                "module": "SeLe4n.Kernel.API",
+                "line": 1352
               },
               "result": "skip"
             },
@@ -2677,7 +2684,8 @@
               "label": "Endpoint → receiver flow gate",
               "ref": {
                 "name": "endpointFlowGate",
-                "module": "SeLe4n.Kernel.InformationFlow.Policy"
+                "module": "SeLe4n.Kernel.InformationFlow.Policy",
+                "line": 1847
               },
               "result": "skip"
             },
@@ -2686,7 +2694,8 @@
               "label": "Receive",
               "ref": {
                 "name": "endpointReceiveDualWithCapsOnCore",
-                "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply"
+                "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
+                "line": 1097
               },
               "result": "skip"
             }
