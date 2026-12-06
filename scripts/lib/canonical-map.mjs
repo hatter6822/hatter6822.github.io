@@ -84,7 +84,7 @@ import {
   inductiveConstructors,
   stripLeanComments
 } from './lean-analysis.mjs';
-import { syscallNumberTable } from './trace-anchors.mjs';
+import { invocationLabelTable } from './trace-anchors.mjs';
 
 const ALL_INTERIOR_KINDS = Object.freeze([
   ...INTERIOR_KIND_GROUPS.object,
@@ -581,18 +581,19 @@ export function syscallSurfaceSize(codebaseMap, sourceText) {
 }
 
 /**
- * The numbers the syscall surface travels under: `SyscallId.toNat` of every
- * constructor, ascending.
+ * The invocation labels that select the syscall surface's operations:
+ * `SyscallId.label?` of every constructor that has one, ascending.
  *
- * The count alone does not say which IDs exist. The landing page's API table
- * was held to `0 … syscalls-1` until the kernel retired `lifecycleRetype`
- * (ID 8) and kept every other number where it was: 47 syscalls, numbered 0–47
- * with a gap. A retired number is never reused, so the table is checked
- * against this list rather than against a range. Returns `undefined` when the
- * encoder cannot be read or does not number every constructor, and the sync
- * fails.
+ * Since WS-SX SX7 an operation has no number of its own on the wire: x7
+ * carries one of seL4-MCS's eleven syscalls and x1's label selects the
+ * operation, as seL4's generated `invocation_label` does. The IPC operations
+ * and the yield take no label (the capability's type or the syscall selects
+ * them). The API table is held to this list, as it was once held to
+ * `SyscallId.toNat`, which is now internal. Returns `undefined` when the
+ * table cannot be read, leaves a constructor out, or gives two operations one
+ * label, and the sync fails.
  */
-export function syscallSurfaceNumbers(codebaseMap, sourceText) {
+export function syscallInvocationLabels(codebaseMap, sourceText) {
   if (typeof sourceText !== 'function') return undefined;
   for (const moduleInfo of productionModules(codebaseMap)) {
     const declarations = Array.isArray(moduleInfo.declarations) ? moduleInfo.declarations : [];
@@ -603,12 +604,13 @@ export function syscallSurfaceNumbers(codebaseMap, sourceText) {
     let source;
     try { source = sourceText(moduleInfo.path); } catch { return undefined; }
     const constructors = inductiveConstructors(source, 'SyscallId');
-    const table = syscallNumberTable(source);
+    const table = invocationLabelTable(source);
     if (!constructors?.length || !table) return undefined;
-    const numbers = constructors.map((name) => table[name]);
-    if (numbers.some((number) => !Number.isInteger(number))) return undefined;
-    if (new Set(numbers).size !== numbers.length) return undefined;
-    return numbers.sort((a, b) => a - b);
+    if (constructors.some((name) => !Object.prototype.hasOwnProperty.call(table, name))) return undefined;
+    const labels = constructors.map((name) => table[name]).filter((label) => label !== null);
+    if (labels.some((label) => !Number.isInteger(label) || label <= 0)) return undefined;
+    if (new Set(labels).size !== labels.length) return undefined;
+    return labels.sort((a, b) => a - b);
   }
   return undefined;
 }
@@ -802,8 +804,8 @@ export function siteMetricsFromCodebaseMap(codebaseMap, options = {}) {
   if (sourceText) {
     const syscalls = syscallSurfaceSize(map, sourceText);
     if (syscalls !== undefined) metrics.syscalls = syscalls;
-    const syscallNumbers = syscallSurfaceNumbers(map, sourceText);
-    if (syscallNumbers !== undefined) metrics.syscallNumbers = syscallNumbers;
+    const invocationLabels = syscallInvocationLabels(map, sourceText);
+    if (invocationLabels !== undefined) metrics.invocationLabels = invocationLabels;
     const externs = externBridgeSize(map, sourceText);
     if (externs !== undefined) metrics.externs = externs;
 

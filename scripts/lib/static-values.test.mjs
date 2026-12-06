@@ -224,24 +224,26 @@ test('every anchored deep link on the real page names the resolved revision', as
     'anchored links all name data/site-data.json#sourceAnchorRef');
 });
 
-test('the API Surface table lists every syscall the snapshot counts, once each', async () => {
+test('the API Surface table lists every operation the snapshot counts, once each', async () => {
   // The table stopped at ID 34 while the lead above it said "All 41":
   // `syscalls` is counted from `SyscallId`, the rows were typed by hand. The
   // rows are still hand-written (each names its implementing file), so this
-  // holds them to the numbered surface: every `SyscallId.toNat` the snapshot
-  // records, once each. It was `0 … syscalls-1` until the kernel retired
-  // `lifecycleRetype` (ID 8) without renumbering: 47 syscalls, IDs 0–47.
+  // holds them to the surface: one row entry per `SyscallId` constructor, and
+  // every invocation label the snapshot records (`SyscallId.label?`), once
+  // each. Through 0.37.33 the rows carried `SyscallId.toNat` as "(ID n)";
+  // WS-SX SX7 made x1's label the selector and the number internal.
   const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
   const data = JSON.parse(await readFile(new URL('../../data/site-data.json', import.meta.url), 'utf8'));
 
   const table = /<table class="data-table api-table">([^]*?)<\/table>/.exec(html);
   assert.ok(table, 'index.html has the API Surface table');
-  const ids = [...table[1].matchAll(/\(ID (\d+)\)/g)].map((match) => Number(match[1]));
-  const expected = data.syscallNumbers;
-
-  assert.equal(expected.length, data.syscalls, 'the snapshot numbers every syscall it counts');
-  assert.deepEqual([...ids].sort((a, b) => a - b), expected,
-    'the API table must list every syscall number exactly once (data/site-data.json#syscallNumbers)');
+  const entries = [...table[1].matchAll(/<code data-op>([A-Za-z]+)<\/code>/g)].map((match) => match[1]);
+  assert.equal(new Set(entries).size, entries.length, 'no operation is listed twice');
+  assert.equal(entries.length, data.syscalls, 'one entry per operation the snapshot counts');
+  const labels = [...table[1].matchAll(/\(label (\d+)\)/g)].map((match) => Number(match[1]));
+  assert.deepEqual([...labels].sort((a, b) => a - b), data.invocationLabels,
+    'the API table must list every invocation label exactly once (data/site-data.json#invocationLabels)');
+  assert.doesNotMatch(table[1], /\(ID \d+\)/, 'operations are no longer numbered on the wire');
 });
 
 test('stamps the commit and the visible date of the footer', () => {

@@ -37,7 +37,7 @@ import {
   subsystemNamespaces,
   symbolsFromDeclarations,
   splitCallGraph,
-  syscallSurfaceNumbers,
+  syscallInvocationLabels,
   theoremDeclarationCount,
 } from './canonical-map.mjs';
 
@@ -608,9 +608,9 @@ test('splitCallGraph moves the call graph into a payload with the snapshot prove
   assert.ok(!('callGraph' in mapData.moduleMeta.A.symbols) && !('callGraph' in mapData.moduleMeta.B.symbols), 'the snapshot keeps no copy');
 });
 
-test('syscallSurfaceNumbers reads the number of every syscall, gaps included', () => {
-  // The kernel retired `lifecycleRetype` (ID 8) and renumbered nothing, so
-  // the surface is not a range and the count alone cannot describe it.
+test('syscallInvocationLabels reads the label that selects every labelled operation', () => {
+  // WS-SX SX7: x1's label selects the operation; the IPC operations and the
+  // yield take none. The labels are sparse, so the count cannot describe them.
   const map = {
     modules: [{ name: 'SeLe4n.Model.Object.Types', path: 'SeLe4n/Model/Object/Types.lean',
       declarations: [{ kind: 'inductive', name: 'SyscallId', line: 1 }] }]
@@ -618,24 +618,24 @@ test('syscallSurfaceNumbers reads the number of every syscall, gaps included', (
   const source = [
     'inductive SyscallId where',
     '  | send',
-    '  | receive',
-    '  | yield',
+    '  | untypedRetype',
+    '  | cspaceMint',
     '  deriving Repr',
     '',
     'namespace SyscallId',
-    'def toNat : SyscallId → Nat',
-    '  | .send => 0',
-    '  | .receive => 1',
-    '  | .yield => 41',
+    'def label? : SyscallId → Option Nat',
+    '  | .send => none',
+    '  | .untypedRetype => some 1',
+    '  | .cspaceMint => some 22',
     'end SyscallId'
   ].join('\n');
-  assert.deepEqual(syscallSurfaceNumbers(map, () => source), [0, 1, 41]);
+  assert.deepEqual(syscallInvocationLabels(map, () => source), [1, 22]);
 
-  // A constructor the encoder does not number, or two sharing one number, is
-  // not a surface anyone can list: report it instead of publishing a guess.
-  assert.equal(syscallSurfaceNumbers(map, () => source.replace("  | .yield => 41\n", '')), undefined);
-  assert.equal(syscallSurfaceNumbers(map, () => source.replace('=> 41', '=> 1')), undefined);
-  assert.equal(syscallSurfaceNumbers(map, null), undefined);
+  // A constructor with no arm, or two operations sharing one label, is not a
+  // surface anyone can list: report it instead of publishing a guess.
+  assert.equal(syscallInvocationLabels(map, () => source.replace('  | .cspaceMint => some 22\n', '')), undefined);
+  assert.equal(syscallInvocationLabels(map, () => source.replace('some 22', 'some 1')), undefined);
+  assert.equal(syscallInvocationLabels(map, null), undefined);
 });
 
 test('checkoutRelativePath admits a git-tree path and refuses anything that could leave the checkout', () => {

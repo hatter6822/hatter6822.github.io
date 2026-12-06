@@ -414,12 +414,14 @@ function buildSiteData(codebaseMap, head, sourceDigest, work, sourceAnchors) {
       'unreadable. The syscall surface is published on the landing page and must not fall back to a stale figure.'
     );
   }
-  // The API table lists each syscall under its number, and a retired number
-  // leaves a gap the count cannot describe (`lifecycleRetype`, ID 8).
-  if (!Array.isArray(metrics.syscallNumbers) || metrics.syscallNumbers.length !== metrics.syscalls) {
+  // The API table lists each labelled operation under the invocation label
+  // that selects it (WS-SX SX7: x7 names an seL4 syscall, x1's label the
+  // operation); the labels are sparse, so the count cannot describe them.
+  if (!Array.isArray(metrics.invocationLabels) || metrics.invocationLabels.length === 0 ||
+      metrics.invocationLabels.length > metrics.syscalls) {
     throw new Error(
-      'syscall numbers could not be read: `SyscallId.toNat` does not give every `SyscallId` constructor its own ' +
-      'number. The API table is checked against them and must not fall back to a range.'
+      'invocation labels could not be read: `SyscallId.label?` does not give every `SyscallId` constructor an ' +
+      'arm, or gives two operations one label. The API table is checked against them.'
     );
   }
   if (metrics.externs === undefined) {
@@ -456,7 +458,7 @@ function buildSiteData(codebaseMap, head, sourceDigest, work, sourceAnchors) {
     lines: formatNumber(metrics.lines),
     theorems: metrics.theorems,
     syscalls: metrics.syscalls,
-    syscallNumbers: metrics.syscallNumbers,
+    invocationLabels: metrics.invocationLabels,
     externs: metrics.externs,
     niSteps: metrics.niSteps,
     niCrossCore: metrics.niCrossCore,
