@@ -22,7 +22,7 @@
      nothing else (see "Runtime data strategy" in CLAUDE.md), and map.html's
      CSP holds connect-src at 'self' so that stays true. The snapshot is kept
      current by the weekly sync workflow, which runs the one pipeline. */
-  var REPO = "hatter6822/seLe4n";
+  var REPO = "swva-technologies/seLe4n";
   var REF = "main";
   var DATA_ENDPOINT = "data/map-data.json";
   /* The declaration call graph, from the same pipeline run, in a file of its

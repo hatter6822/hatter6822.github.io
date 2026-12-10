@@ -52,7 +52,7 @@
 
   var SCENES = (E && typeof window.sele4nRunScenes === "function") ? window.sele4nRunScenes({ engine: E, tt: tt, fmtNum: fmtNum }) : null;
 
-  var REPO = "hatter6822/seLe4n";
+  var REPO = "swva-technologies/seLe4n";
   var DATA_ENDPOINT = "data/execution-traces.json";
   var FETCH_OPTIONS = { credentials: "same-origin", cache: "no-cache", redirect: "error" };
   var PLAY_INTERVAL_MS = 2400;

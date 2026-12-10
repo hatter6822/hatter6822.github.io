@@ -54,7 +54,7 @@ function canonicalMap(overrides = {}) {
   return {
     schema_version: '2.0.0',
     repository: {
-      name: 'hatter6822/seLe4n',
+      name: 'swva-technologies/seLe4n',
       head: {
         branch: 'main',
         commit_sha: 'bb61196fad5baa8e189ade361570f7547b0cfaa6',

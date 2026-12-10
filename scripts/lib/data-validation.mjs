@@ -281,7 +281,7 @@ function isValidSymbolEntry(entry) {
  * validated perfectly, because nothing asserted where the numbers came from.
  */
 const REQUIRED_PROVENANCE = Object.freeze({
-  sourceRepo: 'hatter6822/seLe4n',
+  sourceRepo: 'swva-technologies/seLe4n',
   sourceRef: 'main',
   metricsSource: 'docs/codebase_map.json',
   // Production Lean only: theorems, lines and modules describe one corpus.

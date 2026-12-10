@@ -26,7 +26,7 @@
 import { stripLeanComments } from './lean-analysis.mjs';
 import { stripRustCommentsAndStrings } from './rust-analysis.mjs';
 
-const BLOB_BASE = 'https://github.com/hatter6822/seLe4n/blob/';
+const BLOB_BASE = 'https://github.com/swva-technologies/seLe4n/blob/';
 
 /**
  * Labels that name something other than the declaration they link to.

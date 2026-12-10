@@ -183,7 +183,7 @@ test('run.js links every grounded name to its line at the bundle\'s commit, and 
   const hrefs = [];
   (function walk(n) { if (n.tagName === 'A' && /^https:/.test(n.attrs.href || '')) hrefs.push(n.attrs); (n.childNodes || []).forEach(walk); })(byId['theater-inspector']);
   assert.ok(hrefs.length > 0, 'the inspector links into the kernel');
-  const prefix = `https://github.com/hatter6822/seLe4n/blob/${TRACES.sourceRef}/`;
+  const prefix = `https://github.com/swva-technologies/seLe4n/blob/${TRACES.sourceRef}/`;
   for (const a of hrefs) {
     assert.ok(a.href.startsWith(prefix), `${a.href} is pinned to sourceRef`);
     assert.match(a.href, /\.lean#L\d+$/);

@@ -174,7 +174,7 @@ test('stamps the security card figures the kernel proves', () => {
 
 test('stamps line anchors on both surfaces', () => {
   const data = { sourceAnchors: { 'SeLe4n/Kernel/API.lean': { apiInvariantBundle: 150 } } };
-  const link = '<a href="https://github.com/hatter6822/seLe4n/blob/main/SeLe4n/Kernel/API.lean#L130" class="code-link"><code>apiInvariantBundle</code></a>';
+  const link = '<a href="https://github.com/swva-technologies/seLe4n/blob/main/SeLe4n/Kernel/API.lean#L130" class="code-link"><code>apiInvariantBundle</code></a>';
 
   assert.match(applyStaticValues(link, data), /API\.lean#L150"/);
   assert.match(applyLocaleStaticValues(JSON.stringify({ t: link }), data), /API\.lean#L150\\"/);
