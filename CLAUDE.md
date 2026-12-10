@@ -10,9 +10,11 @@ This repository is the static website for **seLe4n**, a formally verified microk
 - `data/*.json` — Bundled snapshots consumed by the browser runtime
 - `scripts/*.mjs` — Node.js tooling to regenerate and validate those snapshots
 
+**Upstream kernel repository:** `swva-technologies/seLe4n` (moved from `hatter6822/seLe4n` in December 2026; GitHub redirects the old path, but every link, the sync's clone URL and `sourceRepo` name the new one). `hatter6822/hatter6822.github.io` is this site's own repository.
+
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.37.0`
+**Website version:** `0.37.1`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands

@@ -18,7 +18,7 @@ import {
 } from './source-anchors.mjs';
 
 const LINK = (path, line, label, ref = 'main') =>
-  `<a href="https://github.com/hatter6822/seLe4n/blob/${ref}/${path}#L${line}" target="_blank" rel="noopener noreferrer" class="code-link"><code>${label}</code></a>`;
+  `<a href="https://github.com/swva-technologies/seLe4n/blob/${ref}/${path}#L${line}" target="_blank" rel="noopener noreferrer" class="code-link"><code>${label}</code></a>`;
 
 test('collects a line-anchored, code-labelled blob link', () => {
   const found = collectSourceAnchors(`prose ${LINK('SeLe4n/Model/State.lean', 689, 'SystemState')} prose`);
@@ -38,8 +38,8 @@ test('collects the same link out of a locale file, where the quotes are escaped'
 });
 
 test('ignores a link with no line anchor and one whose label is prose', () => {
-  const noAnchor = '<a href="https://github.com/hatter6822/seLe4n/blob/main/README.md">the README</a>';
-  const proseLabel = '<a href="https://github.com/hatter6822/seLe4n/blob/main/SeLe4n/Model/State.lean#L1">the state record</a>';
+  const noAnchor = '<a href="https://github.com/swva-technologies/seLe4n/blob/main/README.md">the README</a>';
+  const proseLabel = '<a href="https://github.com/swva-technologies/seLe4n/blob/main/SeLe4n/Model/State.lean#L1">the state record</a>';
   assert.deepEqual(collectSourceAnchors(`${noAnchor}\n${proseLabel}`), []);
 });
 

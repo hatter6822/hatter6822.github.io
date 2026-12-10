@@ -36,7 +36,7 @@ function siteData(overrides = {}) {
     commitSha: 'abc1234',
     updatedAt: '',
     generatedAt: '2026-03-03T00:00:00Z',
-    sourceRepo: 'hatter6822/seLe4n',
+    sourceRepo: 'swva-technologies/seLe4n',
     sourceRef: 'main',
     metricsSource: 'docs/codebase_map.json',
     metricsScope: 'production',

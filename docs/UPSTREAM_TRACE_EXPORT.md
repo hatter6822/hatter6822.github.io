@@ -13,7 +13,7 @@
 > point for the kernel maintainer to compile and adjust against the live signatures —
 > not drop-in code.
 
-Audience: maintainers of `hatter6822/seLe4n` (the kernel) and of this website.
+Audience: maintainers of `swva-technologies/seLe4n` (the kernel) and of this website.
 
 ---
 
@@ -24,7 +24,7 @@ grounding, `scripts/sync-upstream.mjs`, six scenes). The only thing standing bet
 "honest illustration" and "replay of a kernel run" is an upstream artifact:
 
 ```
-hatter6822/seLe4n : docs/execution-traces.json   (source: "kernel")
+swva-technologies/seLe4n : docs/execution-traces.json   (source: "kernel")
 ```
 
 Once that file exists in the checkout the sync clones, `node scripts/sync-upstream.mjs`

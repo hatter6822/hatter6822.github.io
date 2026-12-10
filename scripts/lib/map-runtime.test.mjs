@@ -95,7 +95,7 @@ test('normalizeMapData sanitizes modules/imports and accepts legacy symbol bucke
       'SeLe4n.Core.Main': 'SeLe4n/Core/Main.lean',
       'Bad Name': 'bad/path.lean',
       'SeLe4n.Core.Helper': 'SeLe4n/Core/Helper.lean',
-      main: 'https://githubusercontent.com/hatter6822/seLe4n/refs/heads/main'
+      main: 'https://githubusercontent.com/swva-technologies/seLe4n/refs/heads/main'
     },
     moduleMeta: {
       'SeLe4n.Core.Main': {
@@ -205,7 +205,7 @@ test('normalizeMapData ignores branch-ref pseudo-modules and URL module paths', 
   const normalized = hooks.normalizeMapData({
     modules: [
       'main',
-      { name: 'SeLe4n.Core.Main', path: 'https://githubusercontent.com/hatter6822/seLe4n/refs/heads/main/docs/codebase_map.json' },
+      { name: 'SeLe4n.Core.Main', path: 'https://githubusercontent.com/swva-technologies/seLe4n/refs/heads/main/docs/codebase_map.json' },
       { name: 'SeLe4n.Core.Helper', path: 'SeLe4n/Core/Helper.lean' }
     ],
     importsFrom: {

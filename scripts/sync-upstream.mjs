@@ -73,7 +73,7 @@ import { buildRustInventory, stripRustCommentsAndStrings } from './lib/rust-anal
 import { validateTraceDataObject, scenarioStates, checkProofCoverage, engine as traceEngine } from './lib/trace-analysis.mjs';
 import { groundTrace } from './lib/trace-anchors.mjs';
 
-const REPO = 'hatter6822/seLe4n';
+const REPO = 'swva-technologies/seLe4n';
 const SOURCE_REF = 'main';
 const REF = process.env.SELE4N_REF || SOURCE_REF;
 const PINNED_COMMIT = /^[0-9a-f]{40}$/i.test(REF) ? REF.toLowerCase() : '';
