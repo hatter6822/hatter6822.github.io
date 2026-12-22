@@ -2,7 +2,7 @@
 
 Thanks for improving the seLe4n website.
 
-> Current release target: **0.37.1**
+> Current release target: **0.38.0**
 
 ## Repository principles
 

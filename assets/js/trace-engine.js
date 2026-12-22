@@ -347,7 +347,7 @@
       u.children = (u.children || []).filter(function (ch) { return ch.id !== cap.target; });
     });
   }
-  /* `revokeFirstChildLoop`: delete the source's first child until it has none.
+  /* `cspaceRevokePerformAt` (the delete loop from the revoke head): delete the source's first child until it has none.
      Returns the deleted slots in the order the loop deletes them. */
   function revokeOrder(s, key) {
     var work = { cdt: clone(s.cdt || {}) };

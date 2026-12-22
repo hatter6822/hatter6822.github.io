@@ -752,6 +752,21 @@ test('matchArmTable reads multi-pattern arms that run over lines, and a wildcard
   assert.equal(matchArmTable(src, 'absent'), undefined);
 });
 
+test('a definition is found behind its modifiers: the kernel writes a replaced specification as noncomputable def', () => {
+  const src = [
+    'noncomputable def dispatchChecked (ctx : C) (sid : SyscallId) : K :=',
+    '  match sid with',
+    '  | .send => k',
+    '@[inline] private def kind? : SyscallId → Option K',
+    '  | .send => some .endpoint',
+    '  | .yield => none',
+    'theorem noncomputable_def_in_a_name : True := trivial'
+  ].join('\n');
+  assert.equal(definitionBody(src, 'dispatchChecked').trim().split('\n').pop().trim(), '| .send => k');
+  assert.deepEqual(matchArmTable(src, 'kind?'), { send: 'endpoint', yield: 'none' });
+  assert.equal(definitionBody(src, 'noncomputable_def_in_a_name'), undefined, 'a theorem is not a definition');
+});
+
 test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, entry for entry', () => {
   const read = (path) => ({
     'SeLe4n/Model/Object/Types.lean': [
@@ -773,7 +788,7 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
       '  | .asidControl _ => sid == .asidControlMakePool', '  | .asidPool _ => sid == .asidPoolAssign',
       '  | .serviceRegistry _ =>', '      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery',
       '  | .irqHandler _ =>', '      sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear',
-      '  | .cnodeSlotWord word => false', '',
+      '',
       'def syscallMissingRightError : SyscallId → KernelError',
       '  | .send => (.invalidCapability 0)', '  | .cspaceMint | .reply | .yield => .illegalAuthority', '',
       '/-- The checked tier: `ctx` in a comment is not a read of it. -/',

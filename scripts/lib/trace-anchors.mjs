@@ -239,6 +239,13 @@ export function checkTraceKernelFacts(data, readSource) {
 }
 
 /**
+ * What may stand before `def` on a definition's header line: one attribute
+ * block and Lean's declaration modifiers (`noncomputable def`, which the
+ * kernel writes on every specification a fast form replaces).
+ */
+const DEF_PREFIX = '(?:@\\[[^\\]]*\\][^\\S\\n]*)?(?:(?:private|protected|noncomputable|partial|unsafe)[^\\S\\n]+)*';
+
+/**
  * A `def name : SyscallId → …` written as match arms, read into
  * `{ constructor: value }`. An arm may list several constructors and run over
  * several lines (`| .a | .b` … `| .c => v`); the value is the text after `=>`
@@ -251,7 +258,7 @@ export function matchArmTable(sourceText, name, signature) {
   const typed = signature
     ? `[^\\S\\n]*:[^\\S\\n]*${signature.from}[^\\S\\n]*→[^\\S\\n]*${signature.to.replace(/ /g, '[^\\S\\n]+')}[^\\S\\n]*(?::=)?[^\\S\\n]*$`
     : '[^\\n]*$';
-  const header = new RegExp(`^[^\\S\\n]*(?:@\\[[^\\]]*\\][^\\S\\n]*)?def[^\\S\\n]+${escaped}(?![A-Za-z0-9_?!'])${typed}`, 'm').exec(source);
+  const header = new RegExp(`^[^\\S\\n]*${DEF_PREFIX}def[^\\S\\n]+${escaped}(?![A-Za-z0-9_?!'])${typed}`, 'm').exec(source);
   if (!header) return undefined;
   const table = {};
   let pending = [];
@@ -334,7 +341,7 @@ export const POLICY_GATED_OPERATIONS = Object.freeze({
 export function definitionBody(sourceText, name) {
   const source = stripLeanComments(String(sourceText ?? ''));
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const header = new RegExp(`^(?:@\\[[^\\]]*\\][^\\S\\n]*)?def[^\\S\\n]+${escaped}(?![A-Za-z0-9_?!'])`, 'm').exec(source);
+  const header = new RegExp(`^${DEF_PREFIX}def[^\\S\\n]+${escaped}(?![A-Za-z0-9_?!'])`, 'm').exec(source);
   if (!header) return undefined;
   const rest = source.slice(header.index + header[0].length);
   const end = /\n(?=\S)/.exec(rest);
