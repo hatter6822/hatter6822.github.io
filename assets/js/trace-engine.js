@@ -32,6 +32,9 @@
  *       `irqBinding`     what an interrupt line signals (`irqBinding?`)
  *       `transferPlan`   what an IPC rendezvous does with the sender's extra
  *                        capabilities (`resolveExtraCaps`, `ipcUnwrapCaps`)
+ *       `deliveredBadge` the badge a message carries (the invoked endpoint
+ *                        capability's on a send or call, none on a reply:
+ *                        seL4's `doReplyTransfer`)
  *   - **compute an effect that is a function of the state**: a budget charge
  *     (`scCharge`), a refill release (`scRelease`) and a carve's offset are
  *     arithmetic over the state the op meets, so the fold does the arithmetic
@@ -1306,6 +1309,18 @@
      cannot learn that the reply is linked (API.lean, `.reply`). */
   function flowDeniedError(syscallId) { return syscallId === "reply" ? "replyCapInvalid" : "flowDenied"; }
 
+  /* The badge the invoker's own message delivers. A send or a call carries
+     the invoked endpoint capability's badge (`badge := cap.badge`, none when
+     it is unbadged); a reply carries none, the reply half of a replyRecv
+     included (seL4's `doReplyTransfer` hands `doIPCTransfer` badge 0; the
+     kernel's reply arms build `badge := none`). `undefined` for an arm that
+     sends no message of its own. */
+  function deliveredBadge(syscallId, cap) {
+    if (syscallId === "send" || syscallId === "call") return cap && cap.badge !== undefined && cap.badge !== null ? cap.badge : null;
+    if (syscallId === "reply" || syscallId === "replyRecv") return null;
+    return undefined;
+  }
+
   function orBits(a, b) {
     var out = 0;
     for (var bit = 1; bit <= a || bit <= b; bit *= 2) if (Math.floor(a / bit) % 2 || Math.floor(b / bit) % 2) out += bit;
@@ -1653,6 +1668,7 @@
     irqNodeSlot: irqNodeSlot,
     irqBinding: irqBinding,
     transferPlan: transferPlan,
+    deliveredBadge: deliveredBadge,
     DEFAULT_TIME_SLICE: DEFAULT_TIME_SLICE,
     BOOT_CORE: BOOT_CORE,
     rescheduleOps: rescheduleOps,

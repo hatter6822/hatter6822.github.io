@@ -230,6 +230,20 @@ test('a lookup the CSpace would refuse is caught (guard bits)', () => {
   hasError(data, 'does not resolve in client\'s CSpace (guardMismatch), but the lookup stage says pass');
 });
 
+test('a message carries the badge the arm builds: the capability\'s on a call, none on a reply', () => {
+  const msg = (data, i) => step(data, 'ipc-call-reply', i).delta.ops.find((o) => o.op === 'message');
+  const replied = bundled();
+  // seL4's doReplyTransfer passes badge 0: the reply capability's badge is never delivered.
+  msg(replied, 5).badge = 17;
+  hasError(replied, 'reply delivers no badge (doReplyTransfer: a reply carries none), the step records 17');
+  const called = bundled();
+  msg(called, 3).badge = 3;
+  hasError(called, "call delivers badge 17 (the invoked capability's), the step records 3");
+  const dropped = bundled();
+  delete msg(dropped, 3).badge;
+  hasError(dropped, "call delivers badge 17 (the invoked capability's), the step records none");
+});
+
 test('a dispatch the selection rule would not make is caught', () => {
   const data = bundled();
   const st = scenario(data, 'scheduler-buckets').steps.find((s) => s.delta.ops.some((o) => o.op === 'dispatch' && o.thread));

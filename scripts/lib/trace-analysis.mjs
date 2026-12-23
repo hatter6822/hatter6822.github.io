@@ -31,6 +31,8 @@
  *     in the receiver's receive slot, under the slot it came from; an
  *     interrupt handler is issued, bound, acknowledged and masked only by the
  *     step that does it.
+ *   - **A message carries the badge the arm builds** (`deliveredBadge`): the
+ *     invoked endpoint capability's on a send or call, none on a reply.
  *   - **Derivations attenuate.** A minted or copied capability names its
  *     parent's object with a subset of its rights (`capAttenuates`).
  *   - **Every state satisfies the structural invariants** the catalogue names
@@ -425,6 +427,17 @@ function checkArmEffects(step, pre, r, stp, errors) {
     if (!sameOps(want, got)) errors.push(`${stp}: the rendezvous installs ${describeOps(want)} (resolveExtraCaps, ipcUnwrapCaps), the step records ${describeOps(got)}`);
   } else if (transfers.length) {
     errors.push(`${stp}: ${call.id} transfers no capability, but the step records an ipcTransfer install`);
+  }
+
+  /* The invoker's own message carries the badge the arm builds: the endpoint
+     capability's on a send or call, none on a reply (`deliveredBadge`). */
+  const wantBadge = engine.deliveredBadge(call.id, r.cap);
+  if (wantBadge !== undefined) {
+    for (const o of ops) {
+      if (o.op !== 'message' || o.from !== step.actor) continue;
+      const got = o.badge === undefined ? null : o.badge;
+      if (got !== wantBadge) errors.push(`${stp}: ${call.id} delivers ${wantBadge === null ? 'no badge' : 'badge ' + wantBadge} (${call.id === 'reply' || call.id === 'replyRecv' ? "doReplyTransfer: a reply carries none" : "the invoked capability's"}), the step records ${got === null ? 'none' : got}`);
+    }
   }
 
   /* A retype carves the object MR0 and MR1 ask for (`decodeUntypedRetypeArgs`),
