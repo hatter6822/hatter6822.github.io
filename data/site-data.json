@@ -1,9 +1,9 @@
 {
-  "version": "0.37.174",
+  "version": "0.37.177",
   "leanVersion": "4.28.0",
-  "modules": 762,
-  "lines": "747,534",
-  "theorems": 29178,
+  "modules": 767,
+  "lines": "750,964",
+  "theorems": 29379,
   "syscalls": 48,
   "invocationLabels": [
     1,
@@ -59,11 +59,11 @@
   "subsystems": {
     "scheduler": {
       "modules": 69,
-      "theorems": 3386
+      "theorems": 3388
     },
     "capability": {
       "modules": 23,
-      "theorems": 884
+      "theorems": 888
     },
     "capability-authority": {
       "modules": 1,
@@ -79,11 +79,11 @@
     },
     "ipc": {
       "modules": 230,
-      "theorems": 8544
+      "theorems": 8559
     },
     "lifecycle": {
       "modules": 19,
-      "theorems": 866
+      "theorems": 865
     },
     "service": {
       "modules": 6,
@@ -99,11 +99,11 @@
     },
     "radix-tree": {
       "modules": 4,
-      "theorems": 35
+      "theorems": 36
     },
     "sched-context": {
-      "modules": 33,
-      "theorems": 1288
+      "modules": 34,
+      "theorems": 1331
     },
     "concurrency": {
       "modules": 34,
@@ -111,11 +111,11 @@
     },
     "information-flow": {
       "modules": 43,
-      "theorems": 2223
+      "theorems": 2252
     },
     "architecture": {
       "modules": 56,
-      "theorems": 2045
+      "theorems": 2044
     },
     "register-decode": {
       "modules": 1,
@@ -154,20 +154,20 @@
       "theorems": 32
     },
     "model": {
-      "modules": 33,
-      "theorems": 2747
+      "modules": 36,
+      "theorems": 2816
     },
     "model-object": {
-      "modules": 8,
-      "theorems": 1025
+      "modules": 11,
+      "theorems": 1087
     },
     "model-state": {
       "modules": 1,
       "theorems": 744
     },
     "model-object-state": {
-      "modules": 9,
-      "theorems": 1769
+      "modules": 12,
+      "theorems": 1831
     }
   },
   "sourceAnchors": {
@@ -187,22 +187,24 @@
       "apiInvariantBundle": 157
     },
     "SeLe4n/Machine.lean": {
-      "RegName": 27
+      "RegName": 28
     },
     "SeLe4n/Model/Object/Types.lean": {
-      "TCB": 2048,
-      "Endpoint": 4303,
-      "Notification": 4598,
-      "CNode": 5159,
-      "Untyped": 5285,
-      "Capability": 574,
-      "AccessRightSet": 102,
-      "IpcMessage": 1288
+      "TCB": 13,
+      "Endpoint": 2338,
+      "Notification": 2633,
+      "CNode": 3023,
+      "Untyped": 3146
     },
     "SeLe4n/Model/Object/Structures.lean": {
       "VSpaceRoot": 259,
-      "spliceNode": 3723,
-      "CapDerivationTree": 2918
+      "spliceNode": 3332,
+      "CapDerivationTree": 2527
+    },
+    "SeLe4n/Model/Object/Capability.lean": {
+      "Capability": 513,
+      "AccessRightSet": 76,
+      "IpcMessage": 1290
     },
     "SeLe4n/Model/State.lean": {
       "SystemState": 1361
@@ -220,7 +222,7 @@
       "cdtLinksAgree": 111
     },
     "SeLe4n/Kernel/Capability/FrameFinalise.lean": {
-      "cspaceRevokeCdtFinalising": 3440
+      "cspaceRevokeCdtFinalising": 3530
     },
     "SeLe4n/Kernel/RobinHood/Core.lean": {
       "RHTable": 39
@@ -254,14 +256,14 @@
       "timerTick": 485
     }
   },
-  "sourceAnchorRef": "0f62db540e05e926826a4eb09b5306d991a0847a",
-  "commitSha": "0f62db5",
-  "updatedAt": "2026-12-22T15:13:40.000Z",
+  "sourceAnchorRef": "b0d3c8fae3653204c37ea2d6f6d408b3cfefbae2",
+  "commitSha": "b0d3c8f",
+  "updatedAt": "2026-12-23T17:47:17.000Z",
   "sourceRepo": "swva-technologies/seLe4n",
   "sourceRef": "main",
   "metricsSource": "docs/codebase_map.json",
   "metricsScope": "production",
   "schemaVersion": "2.0.0",
-  "sourceDigest": "c098a8ac2535cf3b1d7dff80edb00274c0c5bb7a91d70f92fc84b151ac6d5d94",
-  "generatedAt": "2026-12-22T18:23:24.137Z"
+  "sourceDigest": "4574b479c2d90e40b7eb72a4da4b9e361d8184bd8a79cdfbe00798bf49cc6970",
+  "generatedAt": "2026-12-23T22:16:11.318Z"
 }

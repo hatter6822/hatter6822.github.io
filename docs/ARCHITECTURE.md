@@ -1,6 +1,6 @@
 # Website Architecture Audit and Growth Plan
 
-> Documentation baseline: website release **0.38.0**.
+> Documentation baseline: website release **0.38.1**.
 
 ## Audit summary
 
@@ -2285,3 +2285,22 @@ The same sync dropped the deleted `CapType.cnodeSlot` arm from the
 `checkEngineTables` test fixture (the engine never mirrored it), and the
 landing page's object-store sentence now says what the kernel has: an array
 indexed by `ObjId`, slot *i* holding object *i*, not a Robin Hood table.
+
+## A reply carries no badge (0.38.1)
+
+Resync to seLe4n 0.37.177 (`b0d3c8f`). Two kernel changes reached the site:
+
+- A capability became an exact eight-word form, and `AccessRightSet`,
+  `Capability` and `IpcMessage` moved from `SeLe4n/Model/Object/Types.lean` to
+  `SeLe4n/Model/Object/Capability.lean`. The sync reported the three landing-page
+  deep links it could no longer place rather than guessing; their paths were
+  repointed by hand and the next sync stamped the lines.
+- A reply now delivers no badge, as seL4's `doReplyTransfer` hands
+  `doIPCTransfer` badge 0; the reply arms build `badge := none` where they used
+  to carry the reply capability's. The bundled call/reply scenario already
+  delivered its reply without one, but nothing checked it: the message badge
+  was the one IPC effect the validator believed. `deliveredBadge` in the engine
+  now says what the invoker's own message carries (the endpoint capability's
+  badge on a send or call, none on a reply or a replyRecv's reply half), and
+  `checkArmEffects` holds every such `message` op to it.
+

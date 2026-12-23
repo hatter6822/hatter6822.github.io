@@ -412,6 +412,7 @@ and third on the bundle and cross-checks every stamped line against `map-data.js
 | a Page_Map's rights, attributes and W^X | — | `decodePageMapArgs`, `vspaceMapArgsOfWords`, `frameMappingAdmissible` |
 | what a Page_Unmap unmaps: where the frame is mapped | — | `vspaceUnmapFrameCap`, `cspaceClearFrameMapping` |
 | capabilities an IPC rendezvous transfers | `transferPlan` | `resolveExtraCaps`, `ipcUnwrapCaps` |
+| the badge the invoker's message carries: the endpoint capability's on a send or call, none on a reply | `deliveredBadge` | the `.send`/`.call` arms' `badge := cap.badge`; the reply arms' `badge := none` (seL4 `doReplyTransfer`) |
 | the interrupt syscalls' writes | `irqLine`, `irqNodeSlot` | `irqControlLineRefusal`, `irqNotificationCapAdmitted` |
 | the slot `irqControlGet` issues into | `lookupTargetSlot` | `resolveIssuingSlotsAt`, `lookupSlotForCNodeOp` |
 | a mint or copy attenuates | — | `capAttenuates` |
