@@ -1,6 +1,6 @@
 # Website Architecture Audit and Growth Plan
 
-> Documentation baseline: website release **0.37.1**.
+> Documentation baseline: website release **0.38.0**.
 
 ## Audit summary
 
@@ -2262,3 +2262,26 @@ On the landing page the API table carries invocation labels and the three new
 operations (`AsidControlMakePool`, `AsidPoolAssign`, `SchedContextUnbindObject`)
 and drops `UntypedReset`; the status, roadmap, Rust and structure text name
 seL4-MCS's syscall set, ASID pools and the 55-variant `KernelError` mirror.
+
+## A definition behind its modifiers (0.38.0)
+
+The weekly sync failed every week from 23 November to 21 December 2026, and the
+site stayed at seLe4n 0.37.113 while the kernel reached 0.37.174. Two things
+stopped it, both in the trace grounding:
+
+- The kernel now writes a specification that a fast form replaces as
+  `noncomputable def` (WS-SX: the compiled kernel never falls back to a
+  specification). `definitionBody` and `matchArmTable` in `trace-anchors.mjs`
+  accepted only an attribute before `def`, so `dispatchWithCapChecked` and
+  `dispatchCapabilityOnlyChecked` read as missing and `checkEngineTables`
+  refused the traces. Both readers now share `DEF_PREFIX`: one attribute block,
+  then any of Lean's declaration modifiers.
+- `revokeFirstChildLoop` was retired: a revocation is the delete loop run from
+  the revoke head, entered through `cspaceRevokePerformAt`. The two steps that
+  cite the revoke loop cite that function; the engine's revoke order (first
+  child until none) is unchanged.
+
+The same sync dropped the deleted `CapType.cnodeSlot` arm from the
+`checkEngineTables` test fixture (the engine never mirrored it), and the
+landing page's object-store sentence now says what the kernel has: an array
+indexed by `ObjId`, slot *i* holding object *i*, not a Robin Hood table.
