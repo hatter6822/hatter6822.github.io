@@ -1,6 +1,6 @@
 # Website Architecture Audit and Growth Plan
 
-> Documentation baseline: website release **0.38.1**.
+> Documentation baseline: website release **0.38.2**.
 
 ## Audit summary
 
@@ -2286,7 +2286,7 @@ The same sync dropped the deleted `CapType.cnodeSlot` arm from the
 landing page's object-store sentence now says what the kernel has: an array
 indexed by `ObjId`, slot *i* holding object *i*, not a Robin Hood table.
 
-## A reply carries no badge (0.38.1)
+## A reply carries no badge (0.38.2)
 
 Resync to seLe4n 0.37.177 (`b0d3c8f`). Two kernel changes reached the site:
 
@@ -2304,3 +2304,19 @@ Resync to seLe4n 0.37.177 (`b0d3c8f`). Two kernel changes reached the site:
   badge on a send or call, none on a reply or a replyRecv's reply half), and
   `checkArmEffects` holds every such `message` op to it.
 
+
+## Links into a directory the kernel is about to delete (0.38.2)
+
+seLe4n is removing its kernel service registry (Adam's decision, 23 December
+2026), and the PR that does it deletes `SeLe4n/Kernel/Service/` whole. The
+kernel's `scripts/website_link_manifest.txt` lists two of those paths, so the
+site must stop pointing at them on `main` before that PR can merge.
+
+Every link into `SeLe4n/Kernel/Service/` now names the snapshot's commit
+(`b0d3c8f`) instead of `main`, the same rule an anchored link already follows.
+The links keep resolving after the deletion, and they still describe the
+kernel the page describes. When the removal merges, the next sync takes the
+registry off the page entirely: the feature card, the comparison row, the
+architecture block and card, the API table's three service operations, the
+source tree entry and the `service` entry of `SITE_SUBSYSTEMS`, with the
+simulator's `FLOW_GATED` dropping the three service operations.
