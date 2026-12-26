@@ -224,18 +224,18 @@
   "metricsScope": "production",
   "schemaVersion": "2.0.0",
   "sourceDigest": "47a3897d7ad62d29cea31de30814155a4f852fbaa11655a78986db2624dce676",
-  "generatedAt": "2026-12-26T06:31:41.853Z",
+  "generatedAt": "2026-12-26T06:54:06.029Z",
   "kernel": {
-    "imageRunId": 51883799177,
-    "imageBytes": 4551648,
-    "textBytes": 4479628,
+    "imageRunId": 51908868583,
+    "imageBytes": 4412384,
+    "textBytes": 4340364,
     "dataBytes": 66528,
-    "noloadBytes": 69887920,
-    "rustLines": 38802,
+    "noloadBytes": 69887936,
+    "rustLines": 38809,
     "rustCrates": [
       {
         "name": "sele4n-hal",
-        "lines": 35491
+        "lines": 35498
       },
       {
         "name": "sele4n-lean-runtime",
@@ -244,8 +244,13 @@
     ],
     "asmLines": 375,
     "asmFiles": 4,
-    "imageMiB": 4.34,
-    "textMiB": 4.27,
-    "codeLines": 39177
+    "leanLines": 11708,
+    "leanDeclarations": 1560,
+    "leanModules": 272,
+    "leanInlinedLines": 11643,
+    "leanInlinedDeclarations": 1922,
+    "imageMiB": 4.21,
+    "textMiB": 4.14,
+    "codeLines": 50892
   }
 }

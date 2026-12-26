@@ -121,13 +121,13 @@
 
       <div class="hero-stats">
         <div class="stat">
-          <span class="stat-value"><span data-live="kernel.image-mib">4.34</span>&nbsp;MiB</span>
+          <span class="stat-value"><span data-live="kernel.image-mib">4.21</span>&nbsp;MiB</span>
           <span class="stat-label" data-i18n="hero.stat_image">Kernel image</span>
         </div>
         <div class="stat">
-          <span class="stat-value" data-live="kernel.code-lines">39,177</span>
-          <span class="stat-label" data-i18n="hero.stat_code_lines" data-live-when="kernel.lean-lines" hidden>Lines of code in the kernel image</span>
-          <span class="stat-label" data-i18n="hero.stat_native_lines" data-live-unless="kernel.lean-lines">Lines of Rust and assembly in the image</span>
+          <span class="stat-value" data-live="kernel.code-lines">50,892</span>
+          <span class="stat-label" data-i18n="hero.stat_code_lines" data-live-when="kernel.lean-lines">Lines of code in the kernel image</span>
+          <span class="stat-label" data-i18n="hero.stat_native_lines" data-live-unless="kernel.lean-lines" hidden>Lines of Rust and assembly in the image</span>
         </div>
         <div class="stat">
           <span class="stat-value" data-live="theorems">26,620</span>
@@ -211,17 +211,17 @@
         <article class="card size-card size-card-kernel" aria-labelledby="size-kernel-title">
           <p class="size-kicker" data-i18n="size.kernel_kicker">What boots</p>
           <h3 id="size-kernel-title" data-i18n="size.kernel_title">The kernel image</h3>
-          <p class="size-figure"><span data-live="kernel.image-mib">4.34</span><span class="size-unit">MiB</span></p>
-          <p class="size-caption" data-i18n-html="size.image_caption"><code>kernel8.img</code>, the file the Raspberry Pi&nbsp;5 firmware loads: <span data-live="kernel.image-bytes">4,551,648</span> bytes, <span data-live="kernel.text-mib">4.27</span>&nbsp;MiB of them code.</p>
+          <p class="size-figure"><span data-live="kernel.image-mib">4.21</span><span class="size-unit">MiB</span></p>
+          <p class="size-caption" data-i18n-html="size.image_caption"><code>kernel8.img</code>, the file the Raspberry Pi&nbsp;5 firmware loads: <span data-live="kernel.image-bytes">4,412,384</span> bytes, <span data-live="kernel.text-mib">4.14</span>&nbsp;MiB of them code.</p>
           <dl class="size-rows">
-            <div class="size-row" data-live-when="kernel.lean-lines" hidden><dt data-i18n="size.row_lean">Compiled Lean</dt><dd data-i18n-html="size.row_lean_value"><span data-live="kernel.lean-lines">0</span> lines in <span data-live="kernel.lean-declarations">0</span> declarations</dd></div>
-            <div class="size-row"><dt data-i18n="size.row_rust">Rust</dt><dd data-i18n-html="size.row_rust_value"><span data-live="kernel.rust-lines">38,802</span> lines: the HAL (<span data-live="kernel.crate.sele4n-hal.lines">35,491</span>) and the Lean runtime (<span data-live="kernel.crate.sele4n-lean-runtime.lines">3,311</span>)</dd></div>
+            <div class="size-row" data-live-when="kernel.lean-lines"><dt data-i18n="size.row_lean">Compiled Lean</dt><dd data-i18n-html="size.row_lean_value"><span data-live="kernel.lean-lines">11,708</span> lines in <span data-live="kernel.lean-declarations">1,560</span> declarations</dd></div>
+            <div class="size-row"><dt data-i18n="size.row_rust">Rust</dt><dd data-i18n-html="size.row_rust_value"><span data-live="kernel.rust-lines">38,809</span> lines: the HAL (<span data-live="kernel.crate.sele4n-hal.lines">35,498</span>) and the Lean runtime (<span data-live="kernel.crate.sele4n-lean-runtime.lines">3,311</span>)</dd></div>
             <div class="size-row"><dt data-i18n="size.row_asm">Assembly</dt><dd data-i18n-html="size.row_asm_value"><span data-live="kernel.asm-lines">375</span> lines in <span data-live="kernel.asm-files">4</span> files</dd></div>
           </dl>
-          <p class="size-note" data-live-unless="kernel.lean-lines" data-i18n="size.lean_note">The rest of the image is the kernel’s own logic: its Lean, compiled to C, with the parts of Lean’s standard library it calls.</p>
-          <p class="size-note" data-live-when="kernel.lean-lines" hidden data-i18n-html="size.lean_inlined_note" hidden>Compiled Lean counts the declarations the image calls. The compiler inlined another <span data-live="kernel.lean-inlined-declarations">0</span> into them, up to <span data-live="kernel.lean-inlined-lines">0</span> more lines; the optimiser may have dropped some of that, so it is not in the total. Lean’s standard library is not counted.</p>
+          <p class="size-note" data-live-unless="kernel.lean-lines" hidden data-i18n="size.lean_note">The rest of the image is the kernel’s own logic: its Lean, compiled to C, with the parts of Lean’s standard library it calls.</p>
+          <p class="size-note" data-live-when="kernel.lean-lines" data-i18n-html="size.lean_inlined_note" hidden>Compiled Lean counts the declarations the image calls. The compiler inlined another <span data-live="kernel.lean-inlined-declarations">1,922</span> into them, up to <span data-live="kernel.lean-inlined-lines">11,643</span> more lines; the optimiser may have dropped some of that, so it is not in the total. Lean’s standard library is not counted.</p>
           <p class="size-note" data-i18n="size.lines_note">Lines count code only: blank lines, comments and test code are left out. Rust is the production source of the two crates the image links, some of it compiled only for a host build.</p>
-          <p class="size-source"><a href="https://github.com/swva-technologies/seLe4n/actions/runs/51883799177" data-live-href="kernel.image-run" target="_blank" rel="noopener noreferrer" data-i18n="size.measured_by">Image measured by the kernel’s CI at the snapshot’s commit</a></p>
+          <p class="size-source"><a href="https://github.com/swva-technologies/seLe4n/actions/runs/51908868583" data-live-href="kernel.image-run" target="_blank" rel="noopener noreferrer" data-i18n="size.measured_by">Image measured by the kernel’s CI at the snapshot’s commit</a></p>
         </article>
         <article class="card size-card size-card-proof" aria-labelledby="size-proof-title">
           <p class="size-kicker" data-i18n="size.proof_kicker">What proves it</p>
