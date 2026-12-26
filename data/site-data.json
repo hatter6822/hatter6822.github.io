@@ -125,22 +125,6 @@
       "modules": 1,
       "theorems": 83
     },
-    "robin-hood": {
-      "modules": 7,
-      "theorems": 151
-    },
-    "robin-hood-bridge": {
-      "modules": 1,
-      "theorems": 19
-    },
-    "robin-hood-lookup": {
-      "modules": 1,
-      "theorems": 33
-    },
-    "robin-hood-preservation": {
-      "modules": 1,
-      "theorems": 61
-    },
     "ipc-structural": {
       "modules": 5,
       "theorems": 671
@@ -223,9 +207,6 @@
     },
     "SeLe4n/Kernel/Capability/FrameFinalise.lean": {
       "cspaceRevokeCdtFinalising": 3530
-    },
-    "SeLe4n/Kernel/RobinHood/Core.lean": {
-      "RHTable": 39
     },
     "SeLe4n/Platform/Contract.lean": {
       "PlatformBinding": 186
