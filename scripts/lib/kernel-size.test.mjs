@@ -72,15 +72,28 @@ test('compiledLeanLines counts each code line of the reached ranges once, commen
   const read = (path) => sources[path];
   const result = compiledLeanLines({
     declarations: [
-      { name: 'f', module: 'SeLe4n.A', start_line: 1, end_line: 5 },
-      { name: 'g', module: 'SeLe4n.A', start_line: 5, end_line: 6 },
-      { name: 'h', module: 'SeLe4n.B', start_line: 1, end_line: 1 }
+      { name: 'f', module: 'SeLe4n.A', start_line: 1, end_line: 5, inlined: false },
+      { name: 'g', module: 'SeLe4n.A', start_line: 5, end_line: 6, inlined: false },
+      { name: 'h', module: 'SeLe4n.B', start_line: 1, end_line: 1, inlined: false }
     ]
   }, read);
-  assert.deepEqual(result, { issues: [], lines: 4, declarations: 3, modules: 2 }, 'lines 2, 5, 6 of A and 1 of B; the shared line 5 once');
+  assert.deepEqual(result, { issues: [], lines: 4, declarations: 3, modules: 2, inlinedLines: 0, inlinedDeclarations: 0 }, 'lines 2, 5, 6 of A and 1 of B; the shared line 5 once');
 
-  assert.match(compiledLeanLines({ declarations: [{ name: 'x', module: 'SeLe4n.C', start_line: 1, end_line: 1 }] }, read).issues.join('\n'), /SeLe4n\/C.lean is not in the checkout/);
-  assert.match(compiledLeanLines({ declarations: [{ name: 'h', module: 'SeLe4n.B', start_line: 1, end_line: 9 }] }, read).issues.join('\n'), /past the file's/);
+  // An inlined declaration adds only the lines no firm one covers, and never
+  // to the firm count, whichever order the report lists them in.
+  const split = compiledLeanLines({
+    inlined_declarations: 1,
+    declarations: [
+      { name: 'g', module: 'SeLe4n.A', start_line: 5, end_line: 7, inlined: true },
+      { name: 'f', module: 'SeLe4n.A', start_line: 1, end_line: 5, inlined: false }
+    ]
+  }, read);
+  assert.deepEqual(split, { issues: [], lines: 2, declarations: 1, modules: 1, inlinedLines: 2, inlinedDeclarations: 1 }, 'firm 2 and 5; inlined 6 and 7');
+  assert.match(compiledLeanLines({ inlined_declarations: 2, declarations: [{ name: 'h', module: 'SeLe4n.B', start_line: 1, end_line: 1, inlined: true }] }, read).issues.join('\n'), /says 2 but 1 entries are inlined/);
+  assert.match(compiledLeanLines({ declarations: [{ name: 'h', module: 'SeLe4n.B', start_line: 1, end_line: 1 }] }, read).issues.join('\n'), /inlined must be true or false/);
+
+  assert.match(compiledLeanLines({ declarations: [{ name: 'x', module: 'SeLe4n.C', start_line: 1, end_line: 1, inlined: false }] }, read).issues.join('\n'), /SeLe4n\/C.lean is not in the checkout/);
+  assert.match(compiledLeanLines({ declarations: [{ name: 'h', module: 'SeLe4n.B', start_line: 1, end_line: 9, inlined: false }] }, read).issues.join('\n'), /past the file's/);
   assert.match(compiledLeanLines({ declarations: [{ name: 'h', module: 'SeLe4n.B', start_line: 2, end_line: 1 }] }, read).issues.join('\n'), /start_line ≤ end_line/);
   assert.match(compiledLeanLines({}, read).issues.join('\n'), /declarations must be a list/);
 });

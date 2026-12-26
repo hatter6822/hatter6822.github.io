@@ -102,7 +102,9 @@
     asmFiles: "kernel.asm-files",
     leanLines: "kernel.lean-lines",
     leanDeclarations: "kernel.lean-declarations",
-    leanModules: "kernel.lean-modules"
+    leanModules: "kernel.lean-modules",
+    leanInlinedLines: "kernel.lean-inlined-lines",
+    leanInlinedDeclarations: "kernel.lean-inlined-declarations"
   };
 
   function updateKernel(kernel) {

@@ -62,7 +62,7 @@ function siteData(overrides = {}) {
 test('validateSiteDataObject holds the kernel block to its parts', () => {
   assert.deepEqual(validateSiteDataObject(siteData()), []);
   const base = siteData().kernel;
-  const withLean = withKernelTotals({ ...base, leanLines: 40000, leanDeclarations: 3699, leanModules: 300 });
+  const withLean = withKernelTotals({ ...base, leanLines: 40000, leanDeclarations: 1560, leanModules: 272, leanInlinedLines: 9000, leanInlinedDeclarations: 1922 });
   assert.equal(withLean.codeLines, 30000 + 900 + 40000, 'compiled Lean joins the total when the report names it');
   assert.deepEqual(validateSiteDataObject(siteData({ kernel: withLean })), []);
 

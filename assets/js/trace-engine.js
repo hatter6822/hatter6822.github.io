@@ -381,6 +381,31 @@
     return op.slot;
   }
 
+  /* A wait queue is a ring through the TCBs, held by priority and first come
+     within a priority (`WaitRing.insertByPriority`, seL4-MCS `tcbAppend`):
+     a thread that blocks joins behind every waiter of its priority or higher.
+     An endpoint holds one ring and a side bit (`Endpoint.receiversWait`); the
+     state reads it as `send` or `recv` by that bit, so at most one of the two
+     is non-empty. The fold places the thread, so a trace cannot record a
+     wrong position. */
+  function waitPriority(s, tid) {
+    var th = thread(s, tid);
+    return th && typeof th.priority === "number" ? th.priority : 0;
+  }
+  function ringInsert(s, ring, tid) {
+    var p = waitPriority(s, tid);
+    var at = ring.length;
+    for (var i = 0; i < ring.length; i++) {
+      if (waitPriority(s, ring[i]) < p) { at = i; break; }
+    }
+    ring.splice(at, 0, tid);
+  }
+  function ringOrdered(s, ring) {
+    for (var i = 1; i < ring.length; i++) {
+      if (waitPriority(s, ring[i - 1]) < waitPriority(s, ring[i])) return false;
+    }
+    return true;
+  }
   function applyOp(s, op) {
     if (!op || typeof op !== "object" || typeof op.op !== "string") throw new Error("op must be an object with a string \"op\" field");
     switch (op.op) {
@@ -456,7 +481,7 @@
         if (!Array.isArray(ep[op.queue])) ep[op.queue] = [];
         if (op.op === "epEnqueue") {
           if (ep[op.queue].indexOf(op.thread) !== -1) throw new Error("epEnqueue: " + op.thread + " is already queued on " + op.endpoint);
-          ep[op.queue].push(op.thread);
+          ringInsert(s, ep[op.queue], op.thread);
         } else {
           if (ep[op.queue][0] !== op.thread) throw new Error("epPopHead: " + op.thread + " is not the head of " + op.endpoint + "." + op.queue);
           ep[op.queue].shift();
@@ -471,7 +496,7 @@
         if (!Array.isArray(n.waiters)) n.waiters = [];
         if (op.op === "ntfnEnqueue") {
           if (n.waiters.indexOf(op.thread) !== -1) throw new Error("ntfnEnqueue: " + op.thread + " already waits on " + op.notification);
-          n.waiters.push(op.thread);
+          ringInsert(s, n.waiters, op.thread);
         } else {
           if (n.waiters[0] !== op.thread) throw new Error("ntfnPopHead: " + op.thread + " is not the head of " + op.notification);
           n.waiters.shift();
@@ -1508,7 +1533,7 @@
     });
     threads.forEach(function (th) {
       var st = (th.ipc && th.ipc.state) || "ready";
-      if (IPC_STATES.indexOf(st) === -1) fail("dualQueue", th.id + " has unknown IPC state " + st);
+      if (IPC_STATES.indexOf(st) === -1) fail("waitRings", th.id + " has unknown IPC state " + st);
       if (st !== "ready" && queued[th.id] !== undefined) fail("blockedNotRunnable", th.id + " is " + st + " but queued to run");
       if (st !== "ready" && currentCoreOf(s, th.id) !== null) fail("blockedNotRunnable", th.id + " is " + st + " but running");
     });
@@ -1517,29 +1542,31 @@
     (s.endpoints || []).forEach(function (ep) {
       ["send", "recv"].forEach(function (qn) {
         (ep[qn] || []).forEach(function (tid) {
-          if (inQueue[tid]) fail("queueNoDup", tid + " is on two endpoint queues (" + inQueue[tid] + ", " + ep.id + "." + qn + ")");
+          if (inQueue[tid]) fail("waitRings", tid + " waits on two rings (" + inQueue[tid] + ", " + ep.id + "." + qn + ")");
           inQueue[tid] = ep.id + "." + qn;
           var th = thread(s, tid);
           var st = th && th.ipc ? th.ipc.state : "ready";
           var ok = th && th.ipc && th.ipc.object === ep.id && (qn === "recv" ? st === "blockedOnReceive" : (st === "blockedOnSend" || st === "blockedOnCall"));
-          if (!ok) fail("dualQueue", tid + " is on " + ep.id + "." + qn + " but its IPC state is " + st);
+          if (!ok) fail("waitRings", tid + " is on " + ep.id + "." + qn + " but its IPC state is " + st);
         });
+        if (!ringOrdered(s, ep[qn] || [])) fail("waitRings", ep.id + "'s ring is not ordered by priority");
       });
-      if ((ep.send || []).length && (ep.recv || []).length) fail("dualQueue", ep.id + " has both senders and receivers waiting");
+      if ((ep.send || []).length && (ep.recv || []).length) fail("waitRings", ep.id + " has both senders and receivers waiting");
     });
     (s.notifications || []).forEach(function (n) {
       (n.waiters || []).forEach(function (tid) {
-        if (inQueue[tid]) fail("queueNoDup", tid + " waits on " + n.id + " and on " + inQueue[tid]);
+        if (inQueue[tid]) fail("waitRings", tid + " waits on " + n.id + " and on " + inQueue[tid]);
         inQueue[tid] = n.id;
         var th = thread(s, tid);
-        if (!th || !th.ipc || th.ipc.state !== "blockedOnNotification" || th.ipc.object !== n.id) fail("notificationWaiters", tid + " waits on " + n.id + " but is not blockedOnNotification there");
+        if (!th || !th.ipc || th.ipc.state !== "blockedOnNotification" || th.ipc.object !== n.id) fail("waitRings", tid + " waits on " + n.id + " but is not blockedOnNotification there");
       });
-      if ((n.waiters || []).length && n.pending !== null && n.pending !== undefined) fail("notificationWaiters", n.id + " has waiters and a pending badge at once");
+      if (!ringOrdered(s, n.waiters || [])) fail("waitRings", n.id + "'s ring is not ordered by priority");
+      if ((n.waiters || []).length && n.pending !== null && n.pending !== undefined) fail("notificationQueue", n.id + " has waiters and a pending badge at once");
     });
     threads.forEach(function (th) {
       var st = th.ipc && th.ipc.state;
-      if ((st === "blockedOnSend" || st === "blockedOnCall" || st === "blockedOnReceive") && !inQueue[th.id]) fail("dualQueue", th.id + " is " + st + " but on no endpoint queue");
-      if (st === "blockedOnNotification" && !inQueue[th.id]) fail("notificationWaiters", th.id + " is blockedOnNotification but on no wait queue");
+      if ((st === "blockedOnSend" || st === "blockedOnCall" || st === "blockedOnReceive") && !inQueue[th.id]) fail("waitRings", th.id + " is " + st + " but on no endpoint ring");
+      if (st === "blockedOnNotification" && !inQueue[th.id]) fail("waitRings", th.id + " is blockedOnNotification but on no ring");
     });
     /* `replyCallerLinkageReciprocal`: a thread's reply object names it as its
        caller, and a reply object names a caller only while that caller links

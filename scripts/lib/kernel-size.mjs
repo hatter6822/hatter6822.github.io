@@ -91,9 +91,18 @@ export function leanModulePath(module) {
  * line ranges, counting a line only when it carries code once comments are
  * stripped. `readSource(path)` returns the file's text or `undefined`.
  *
- * Returns `{ issues, lines, declarations, modules }`. A declaration whose
- * module has no file, or whose range is not inside it, is an issue: a count
- * that silently skipped it would be smaller than what ships.
+ * The report marks a declaration `inlined` when no reached IR declaration
+ * folds to it: the compiler copied its body into reached code, and the
+ * optimiser may have dropped that copy. So the two are counted apart. `lines`
+ * covers the declarations the image calls by name, the firm figure;
+ * `inlinedLines` is what the inlined ones add on top of those lines, an upper
+ * bound, never folded into the firm one.
+ *
+ * Returns `{ issues, lines, declarations, modules, inlinedLines,
+ * inlinedDeclarations }`. A declaration whose module has no file, or whose
+ * range is not inside it, is an issue: a count that silently skipped it would
+ * be smaller than what ships. So is an entry without its `inlined` flag, and
+ * a section whose `inlined_declarations` total disagrees with its entries.
  */
 export function compiledLeanLines(section, readSource) {
   const issues = [];
@@ -101,6 +110,7 @@ export function compiledLeanLines(section, readSource) {
     return { issues: ['lean_compiled_source.declarations must be a list'] };
   }
   const ranges = new Map();
+  let inlinedDeclarations = 0;
   section.declarations.forEach((decl, index) => {
     const label = `lean_compiled_source.declarations[${index}]`;
     const path = leanModulePath(decl && decl.module);
@@ -109,26 +119,43 @@ export function compiledLeanLines(section, readSource) {
       issues.push(`${label} must carry 1 ≤ start_line ≤ end_line`);
       return;
     }
+    if (typeof decl.inlined !== 'boolean') { issues.push(`${label}.inlined must be true or false`); return; }
+    if (decl.inlined) inlinedDeclarations += 1;
     if (!ranges.has(path)) ranges.set(path, []);
-    ranges.get(path).push([decl.start_line, decl.end_line, decl.name]);
+    ranges.get(path).push([decl.start_line, decl.end_line, decl.name, decl.inlined]);
   });
+  if (section.inlined_declarations !== undefined && section.inlined_declarations !== inlinedDeclarations) {
+    issues.push(`lean_compiled_source.inlined_declarations says ${section.inlined_declarations} but ${inlinedDeclarations} entries are inlined`);
+  }
   if (issues.length) return { issues };
 
   let lines = 0;
+  let inlinedLines = 0;
   for (const [path, list] of ranges) {
     const text = readSource(path);
     if (typeof text !== 'string') { issues.push(`${path} is not in the checkout`); continue; }
     const code = stripLeanComments(text).split('\n');
+    // 0 = not counted, 1 = counted firm, 2 = counted as inlined only.
     const counted = new Uint8Array(code.length + 1);
-    for (const [start, end, name] of list) {
+    const ordered = [...list].sort((a, b) => Number(a[3]) - Number(b[3])); // firm ranges first
+    for (const [start, end, name, inlined] of ordered) {
       if (end > code.length) { issues.push(`${name} ends at ${path}:${end}, past the file's ${code.length} lines`); continue; }
       for (let line = start; line <= end; line += 1) {
-        if (!counted[line] && code[line - 1].trim()) { counted[line] = 1; lines += 1; }
+        if (counted[line] || !code[line - 1].trim()) continue;
+        counted[line] = inlined ? 2 : 1;
+        if (inlined) inlinedLines += 1; else lines += 1;
       }
     }
   }
   if (issues.length) return { issues };
-  return { issues: [], lines, declarations: section.declarations.length, modules: ranges.size };
+  return {
+    issues: [],
+    lines,
+    declarations: section.declarations.length - inlinedDeclarations,
+    modules: ranges.size,
+    inlinedLines,
+    inlinedDeclarations
+  };
 }
 
 /**
@@ -268,7 +295,7 @@ export function kernelBlockErrors(kernel) {
   const errors = [];
   const counts = ['imageRunId', 'imageBytes', 'textBytes', 'dataBytes', 'noloadBytes', 'rustLines', 'asmLines', 'asmFiles', 'codeLines'];
   for (const key of counts) if (!isCount(kernel[key])) errors.push(`${label}.${key} must be a non-negative integer`);
-  const lean = ['leanLines', 'leanDeclarations', 'leanModules'];
+  const lean = ['leanLines', 'leanDeclarations', 'leanModules', 'leanInlinedLines', 'leanInlinedDeclarations'];
   const present = lean.filter((key) => kernel[key] !== undefined);
   if (present.length && present.length !== lean.length) errors.push(`${label} carries ${present.join(', ')} without the rest of ${lean.join(', ')}`);
   for (const key of present) if (!isCount(kernel[key])) errors.push(`${label}.${key} must be a non-negative integer`);

@@ -551,7 +551,7 @@
      Inspector: checked path · effects · state changes · why it is safe
      ════════════════════════════════════════════════════════════ */
 
-  function queueName(q) { return q === "send" ? tt("run.ep_send_queue", "send queue") : tt("run.ep_recv_queue", "receive queue"); }
+  function queueName(q) { return q === "send" ? tt("run.ep_send_queue", "senders’ ring, by priority") : tt("run.ep_recv_queue", "receivers’ ring, by priority"); }
   function stateBefore(pre, ops, index) {
     var s = E.clone(pre);
     for (var i = 0; i < index && i < ops.length; i++) E.applyOp(s, ops[i]);

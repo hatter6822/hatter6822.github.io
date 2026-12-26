@@ -745,6 +745,13 @@ async function buildKernelSize(work, head, rust) {
     return undefined;
   }
   const { report, runId } = await fetchKernelImageReport(head.commitSha);
+  // The report names the commit it was built from, and writes it only when the
+  // archive's tree is that commit's. The run was chosen by its head SHA; this
+  // holds the report itself to the same commit, so an artifact uploaded by a
+  // run of one commit can never be quoted for another.
+  if (report.commit !== head.commitSha) {
+    throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} was built from ${report.commit ?? 'an unnamed commit'}, not the snapshot's ${head.commitSha}`);
+  }
   const image = kernelImageFacts(report);
   if (image.issues.length) {
     throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} cannot be quoted:\n  ${image.issues.join('\n  ')}`);
@@ -772,7 +779,13 @@ async function buildKernelSize(work, head, rust) {
     if (lean.issues.length) {
       throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} names compiled Lean this checkout does not have:\n  ${lean.issues.join('\n  ')}`);
     }
-    Object.assign(kernel, { leanLines: lean.lines, leanDeclarations: lean.declarations, leanModules: lean.modules });
+    Object.assign(kernel, {
+      leanLines: lean.lines,
+      leanDeclarations: lean.declarations,
+      leanModules: lean.modules,
+      leanInlinedLines: lean.inlinedLines,
+      leanInlinedDeclarations: lean.inlinedDeclarations
+    });
   }
   return withKernelTotals(kernel);
 }
@@ -816,7 +829,7 @@ try {
   const rustFiles = mapData.rust.crates.reduce((total, crate) => total + crate.sourceFiles, 0);
   console.log(`   rust        ${mapData.rust.crates.length} crate(s) · ${rustFiles} source files · ${mapData.rust.crates.map((crate) => crate.name).join(', ')}`);
   const k = siteData.kernel;
-  if (k) console.log(`   kernel      ${formatNumber(k.imageBytes)} B image (run ${k.imageRunId}) · ${formatNumber(k.rustLines)} Rust · ${formatNumber(k.asmLines)} asm${k.leanLines === undefined ? ' · compiled Lean not in the report' : ` · ${formatNumber(k.leanLines)} compiled Lean`}`);
+  if (k) console.log(`   kernel      ${formatNumber(k.imageBytes)} B image (run ${k.imageRunId}) · ${formatNumber(k.rustLines)} Rust · ${formatNumber(k.asmLines)} asm${k.leanLines === undefined ? ' · compiled Lean not in the report' : ` · ${formatNumber(k.leanLines)} compiled Lean (+${formatNumber(k.leanInlinedLines)} inlined)`}`);
   const anchorCount = Object.values(sourceAnchors).reduce((total, labels) => total + Object.keys(labels).length, 0);
   console.log(`   anchors     ${anchorCount} deep link(s) resolved across ${Object.keys(sourceAnchors).length} source file(s)`);
 } finally {

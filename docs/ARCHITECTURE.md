@@ -2349,7 +2349,9 @@ of its own beside the proof corpus:
   the crates the `sele4n-kernel` binary links (`kernelCrates`), the assembly
   under them, and, once the report lists the Lean declarations the compiled
   kernel reaches (`lean_compiled_source.declarations`), the non-blank,
-  non-comment lines of those declarations' source ranges. Until then the
+  non-comment lines of those declarations' source ranges. Declarations the
+  report marks `inlined` (no reached IR declaration folds to them) are an
+  upper bound, stated beside the firm count and never added to it. Until then the
   compiled-Lean row and the combined figure read as "native" and say the Lean
   count is pending (`data-live-when` / `data-live-unless`), rather than an
   estimate standing in for it.
@@ -2366,3 +2368,15 @@ frozen-ops, radix-tree and service entries of `SITE_SUBSYSTEMS` are gone with
 the code they counted, the simulator follows the new scheduler (the head of the
 highest queue, unfunded heads parked, no deadlines), and the landing page's
 retired FrozenState, RadixTree, service-registry and EDF text is rewritten.
+
+### Wait rings (seLe4n 0.37.199)
+
+The same release syncs to seLe4n 0.37.201, past WS-WQ WQ2.1: an endpoint's two
+intrusive queues became one priority-ordered ring and a side bit, as in
+seL4-MCS, and notifications had already moved to the same ring in 0.37.192.
+The simulator's enqueue ops now insert by priority (first come within a
+priority) instead of appending, the IPC scene draws the one ring, and the
+catalogue's `dualQueue`, `queueNoDup` and `notificationWaiters` entries, whose
+predicates the kernel deleted, become `waitRings` (`waitRingsConsistent`) and
+`notificationQueue` (`notificationQueueWellFormed`). The landing page's
+"dual-queue" text describes the ring.

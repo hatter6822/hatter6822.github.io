@@ -418,7 +418,12 @@ test('the memoized sidebar sort orders exactly as localeCompare and filters with
   const raw = await readBundledSnapshot();
   const data = hooks.normalizeMapData(raw);
   hooks.applyTestState({ moduleMeta: data.moduleMeta, moduleMap: data.moduleMap, modules: data.modules });
-  const largest = 'SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership';
+  // The module with the most declarations, read off the snapshot: a named
+  // module shrinks or leaves the tree as the kernel refactors.
+  const largest = data.modules.reduce((best, name) => {
+    const size = Object.values(hooks.interiorForNode(name).byKind).reduce((total, list) => total + list.length, 0);
+    return size > best.size ? { name, size } : best;
+  }, { name: '', size: -1 }).name;
   const interior = hooks.interiorForNode(largest);
   const kinds = Object.keys(interior.byKind);
   const expected = [];

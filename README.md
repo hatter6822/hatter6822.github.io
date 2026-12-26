@@ -278,7 +278,7 @@ each flow check recomputed from the labels, and the declassification audit log �
 declassification is an audited release, never an edit to the policy). Beside the stage, an inspector explains
 the step; below it, a **security guarantees** band (eleven properties, each with its
 statement, scope caveat and theorems, the step's own highlighted) and a **kernel
-invariants** catalogue (eighteen invariants, each with its predicate, the preservation
+invariants** catalogue (seventeen invariants, each with its predicate, the preservation
 theorems that cover the current transition and — labelled as a test, not a proof — the harness's runtime check). An
 opt-in, clearly-labeled **sandbox** offers eight perturbations of the state (a thread
 queued twice, W+X mapping, a stale TLB entry, an overspent budget, overlapping objects,
