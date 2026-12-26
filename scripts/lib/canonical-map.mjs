@@ -719,10 +719,8 @@ export function enforcementBoundarySize(codebaseMap, sourceText, theoremName) {
  *
  * The general form of `enforcementBoundarySize`: the kernel pins several of
  * its surfaces this way, and a published figure is safest read off the
- * machine-checked statement. `frozenSyscalls` comes from
- * `frozenOpCoverage_count : (SyscallId.all.filter frozenOpCoverage).length = 18`
- * — the landing page said "20 of the kernel's syscalls" for a release after
- * upstream had moved two arms out of the count (`v0.36.38`).
+ * machine-checked statement: a sentence about a count goes stale the first
+ * time an entry lands, and the theorem cannot.
  */
 export function provedLength(codebaseMap, sourceText, theoremName) {
   if (typeof sourceText !== 'function') return undefined;

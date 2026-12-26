@@ -148,6 +148,7 @@
       "PAddr": 1595
     },
     "SeLe4n/Kernel/API.lean": {
+      "syscallEntryChecked": 10220,
       "apiInvariantBundle": 154
     },
     "SeLe4n/Machine.lean": {
@@ -172,6 +173,13 @@
     },
     "SeLe4n/Model/State.lean": {
       "SystemState": 1472
+    },
+    "SeLe4n/Kernel/Scheduler/ReadyTable.lean": {
+      "RunQueueEnds": 85
+    },
+    "SeLe4n/Kernel/Scheduler/Operations/Selection.lean": {
+      "chooseThreadEffectiveOnCore": 86,
+      "parkUnfundedHeadOnCore": 130
     },
     "SeLe4n/Model/Object/DerivationLinks.lean": {
       "LinkField": 36
@@ -199,7 +207,12 @@
     },
     "SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean": {
       "endpointSendDualChecked": 31,
-      "cspaceMintChecked": 54
+      "cspaceMintChecked": 54,
+      "notificationSignalChecked": 578
+    },
+    "SeLe4n/Kernel/Scheduler/Operations/Core.lean": {
+      "scheduleEffectiveOnCore": 570,
+      "timerTickOnCore": 1703
     }
   },
   "sourceAnchorRef": "bd55d879981f0519edad23d7441508d7b33758d5",
@@ -211,5 +224,28 @@
   "metricsScope": "production",
   "schemaVersion": "2.0.0",
   "sourceDigest": "ea5b9398f455b4d5f1302746e15e664048b2c8edbe4cfff7f20b1f3a1c5d2b40",
-  "generatedAt": "2026-12-26T02:18:40.681Z"
+  "generatedAt": "2026-12-26T02:45:09.818Z",
+  "kernel": {
+    "imageRunId": 51883799177,
+    "imageBytes": 4551648,
+    "textBytes": 4479628,
+    "dataBytes": 66528,
+    "noloadBytes": 69887920,
+    "rustLines": 38802,
+    "rustCrates": [
+      {
+        "name": "sele4n-hal",
+        "lines": 35491
+      },
+      {
+        "name": "sele4n-lean-runtime",
+        "lines": 3311
+      }
+    ],
+    "asmLines": 375,
+    "asmFiles": 4,
+    "imageMiB": 4.34,
+    "textMiB": 4.27,
+    "codeLines": 39177
+  }
 }

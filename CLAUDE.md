@@ -14,7 +14,7 @@ This repository is the static website for **seLe4n**, a formally verified microk
 
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.38.3`
+**Website version:** `0.39.0`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands
@@ -34,6 +34,7 @@ node scripts/lib/data-validation.test.mjs
 node scripts/lib/map-runtime.test.mjs
 node scripts/lib/map-toolbar.test.mjs
 node scripts/lib/trace-analysis.test.mjs
+node scripts/lib/kernel-size.test.mjs
 node scripts/lib/run-runtime.test.mjs
 node scripts/lib/static-values.test.mjs
 node scripts/lib/source-anchors.test.mjs
@@ -143,7 +144,7 @@ that leaves the origin.
 
 `scripts/sync-upstream.mjs` is the only thing that fetches upstream. It clones
 seLe4n once and writes all four `data/*.json` snapshots from that single
-checkout, after verifying the canonical artifact's `source_sync.source_digest`
+checkout (plus the kernel CI's image report at that same commit), after verifying the canonical artifact's `source_sync.source_digest`
 over the Lean sources it ships with.
 
 Three separate sync scripts preceded it and drifted: `site-data.json` was
@@ -212,7 +213,6 @@ the kernel generates it, and seLe4n's own README table is rendered from its
   | `externs` | `@[extern …]` declarations across production Lean | 17 | 73 |
   | `enforcementOps` | the length `enforcementBoundaryExtended_count` proves | 38 | 44 |
   | `enforcementOpsPerCore` | the length `enforcementBoundaryPerCore_count` proves | — | 59 |
-  | `frozenSyscalls` | the length `frozenOpCoverage_count` proves | — | 18 |
 
   The enforcement figures come off a machine-checked statement, which is as
   close to the truth as a published number gets — and upstream's own docstring
@@ -293,6 +293,44 @@ the kernel generates it, and seLe4n's own README table is rendered from its
 - Never write a metric into `index.html` or a locale by hand. Every literal copy
   is stamped by `scripts/apply-static-values.mjs`; `static-values.test.mjs`
   fails when the committed tree drifts.
+
+### The kernel's size is the image's, not the proof corpus's
+
+The headline `lines` figure is production Lean: specification, invariants and
+proofs. None of it is in the image the board boots, and quoting it as "the
+kernel" was the confusion this section exists to prevent. The landing page
+states the kernel's own size from `site-data.json#kernel`, beside the corpus
+and never in place of it.
+
+- **The image comes from the kernel CI's own report.** `kernel-image-report.json`
+  (`scripts/kernel_image_report.py`, artifact `rpi5-kernel-image`, job
+  `KERNEL_IMAGE_JOB`) is read from a run at **exactly the snapshot's commit**:
+  a `push` or `workflow_dispatch` run, never `pull_request` (that builds a merge
+  commit), and only when the image job itself passed (the artifact is uploaded
+  `if: always()`, so its presence is no evidence). No such run fails the sync,
+  naming the commit; another revision's image is never quoted.
+  `kernelImageFacts` re-checks the report's totals against its section map
+  before quoting any of them.
+- **Compiled Lean is the report's reached declarations, counted here.** When
+  the report carries `lean_compiled_source.declarations`
+  (`{name, module, start_line, end_line}`), `compiledLeanLines` counts the
+  union of their ranges over the digest-verified sources, comments and blanks
+  out. Until it does, `leanLines` is absent: markup that quotes it carries
+  `data-live-when="kernel.lean-lines"` and its stand-in
+  `data-live-unless="kernel.lean-lines"`, and `applyPresence` (and `site.js`)
+  show exactly one. Never estimate the figure from the call graph.
+- **Rust and assembly are the crates the kernel binary links.** `kernelCrates`
+  follows the package declaring the `sele4n-kernel` bin target and its
+  unconditional workspace dependencies; `kernelRustLines` sums their
+  production `codeLines` (the library and the kernel binary, not another
+  binary, the build script or test code). Assembly is the `.S`/`.s` under those
+  crates' `src/`. No crate list is typed anywhere: a crate the snapshot links
+  must have its `kernel.crate.<name>.lines` span (`static-values.test.mjs`).
+- `withKernelTotals` derives `imageMiB`, `textMiB` and `codeLines` in one
+  place; `kernelBlockErrors` (in `validate-data.mjs`) holds them to their parts.
+- `SELE4N_KERNEL_IMAGE=skip` is for development where the artifact host is
+  unreachable: it omits the block, validation refuses the snapshot, and
+  `workflows.test.mjs` fails any workflow that sets it.
 
 ### Locale files embed live metrics
 
@@ -572,6 +610,11 @@ with its manifest facts, per-file item lists (kind, name, line, visibility,
 inline-module path, `test` flag) and counts. It feeds **no landing-page
 statistic**; the landing page stays canonical-or-absent.
 
+- **Code lines follow the `unsafe` counters' attribution.** `codeLines` and
+  `testCodeLines` count lines that carry code once comments are stripped,
+  split by the same test regions, scopes and pending attributes; a test-only
+  file has no `codeLines`. `validate-data.mjs` reconciles both with the files
+  and with each file's physical lines.
 - **Counts describe the production surface.** `items` counts nameable
   declarations (`fn`, `struct`, `enum`, `union`, `trait`, `type`, `const`,
   `static`, `mod`, `macro_rules!`) outside test code; `impl` blocks are listed
@@ -758,11 +801,12 @@ specification; this section is the set of rules a change must not break.
   to decide differently from the engine is a bug in one of the two — find
   which, against the Lean.
 - **The flow table is grounded, never hand-edited.** `FLOW_GATED` is the
-  sixteen syscalls whose arm consults the policy (it was eleven, and nothing
+  thirteen syscalls whose arm consults the policy (it was eleven, and nothing
   noticed, because no scenario ran `serviceQuery` or `serviceRevoke`; WS-SX
   added the notification bind and the label gates in front of the
   scheduling-context bind and the ASID-pool assign, which map to `null` in
-  `POLICY_GATED_OPERATIONS` because they are no `.policyGated` entry).
+  `POLICY_GATED_OPERATIONS` because they are no `.policyGated` entry; kernel
+  0.37.198 deleted the service registry and its three arms).
   `checkEngineTables` (`trace-anchors.mjs`) compares it with two things the
   kernel writes independently: the dispatch arms that take the labelling
   context `ctx` (minus `CONTEXT_ARMS_UNGATED`), and `enforcementBoundary`'s
@@ -1062,9 +1106,14 @@ Every HTML page (`index.html`, `map.html`, `run.html`, `404.html`) carries:
 
 The pipeline and CI:
 - Both workflows check out with `persist-credentials: false`; the sync
-  workflow hands its token to the one `git push` step through
-  `http.extraheader` and nowhere else, so it is not on disk while an upstream
-  clone is read or a browser runs. Installs use `--ignore-scripts` and exact
+  workflow hands its token to the `git push` step through `http.extraheader`,
+  and to the sync step as `GH_TOKEN` because GitHub serves the kernel CI's
+  image artifact only to an authenticated caller. The sync reads it once,
+  deletes it from its environment before spawning anything (git, unzip), and
+  sends it only to api.github.com with redirects not followed, never to the
+  storage host the download redirects to; the archive is read with `unzip -p`
+  for one plain entry name, so nothing in it is written under a name it chose.
+  The token is never on disk. Installs use `--ignore-scripts` and exact
   versions; each workflow has a concurrency group and timeouts; actions are
   pinned by SHA. `workflows.test.mjs` holds all of this.
 - The sync treats the upstream checkout as hostile input: artifact-supplied
@@ -1103,6 +1152,7 @@ The codebase map recognizes the Operations.lean/Invariant.lean pair pattern. Pro
 | Static fallback sync | `scripts/apply-static-values.mjs`, `scripts/lib/static-values.mjs` |
 | Deep-link line anchors | `scripts/lib/source-anchors.mjs` |
 | Per-subsystem figures | `SITE_SUBSYSTEMS` in `scripts/lib/canonical-map.mjs` |
+| Kernel size (image report, compiled and native lines) | `scripts/lib/kernel-size.mjs` |
 | Upstream data pipeline | `scripts/sync-upstream.mjs` |
 | Canonical artifact contract | `scripts/lib/canonical-map.mjs` |
 | Locale key parity | `scripts/lib/i18n-locales.test.mjs`, `locales/*.json` |

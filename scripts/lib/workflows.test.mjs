@@ -69,6 +69,12 @@ for (const [name, text] of workflows) {
     }
   });
 
+  test(`${name}: no workflow skips the kernel image report`, () => {
+    // The development escape publishes a snapshot without the kernel's size;
+    // validate-data.mjs refuses it, and no workflow may ask for it.
+    assert.doesNotMatch(text, /SELE4N_KERNEL_IMAGE/);
+  });
+
   test(`${name}: runs are bounded and serialized`, () => {
     assert.match(text, /^concurrency:\n {2}group:/m);
     assert.match(text, /^\s+timeout-minutes:\s*\d+/m);
@@ -88,6 +94,25 @@ test('the sync workflow gates its push on the checks and the three probes', () =
   }
   assert.equal((text.match(/\bgit\b[^\n]*\bpush\b|^\s*push origin/gm) || []).length, 1, 'one push');
   assert.doesNotMatch(text, /--force|-f\b.*push|push.*\s-f\b/, 'never a forced push');
-  // The token is named only by the step that pushes.
-  assert.equal((text.match(/github\.token|secrets\./g) || []).length, 1);
+  // The token is named by two steps: the one that pushes, and the sync, which
+  // reads the kernel image's report from the kernel CI's artifacts (GitHub
+  // serves them only to an authenticated caller). No step names a secret.
+  assert.doesNotMatch(text, /secrets\./);
+  const steps = text.split(/\n(?=\s+- (?:name|uses):)/).filter((step) => /github\.token/.test(step));
+  assert.equal(steps.length, 2, steps.map((step) => step.trim().split('\n')[0]).join(' | '));
+  assert.ok(steps.some((step) => /push origin/.test(step)), 'the push step');
+  assert.ok(steps.some((step) => /\n\s+run: node scripts\/sync-upstream\.mjs(?:\n|$)/.test(step)), 'the sync step, which runs the sync script alone');
+  for (const step of steps) assert.match(step, /env:\n\s+GH_TOKEN: \$\{\{ github\.token \}\}/, 'handed over through env, never spliced into a script');
+});
+
+test('the sync script keeps the token it is handed away from what it spawns and from the download host', async () => {
+  const sync = await readFile(new URL('../sync-upstream.mjs', import.meta.url), 'utf8');
+  // Taken out of the environment at load, before the clone.
+  const removal = sync.indexOf('delete process.env.GH_TOKEN');
+  assert.ok(removal > 0 && removal < sync.indexOf("execFileSync('git'"), 'removed before anything is spawned');
+  assert.match(sync, /delete process\.env\.GITHUB_TOKEN/);
+  // Sent only to the API, with redirects not followed: the artifact
+  // download answers with a redirect to a storage host.
+  assert.equal((sync.match(/Authorization: `Bearer \$\{GITHUB_TOKEN\}`/g) || []).length, 1, 'one place sends it');
+  assert.match(sync, /fetch\(`\$\{GITHUB_API\}\$\{path\}`, \{\n\s+redirect: 'manual'/);
 });

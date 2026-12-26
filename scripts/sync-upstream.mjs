@@ -39,8 +39,15 @@
  * checking that commit out the way the unpinned sync recovers.
  *
  * Network shape: one shallow clone, plus one commit fetch on the rare path
- * where upstream has committed Lean changes without regenerating the artifact.
- * No REST calls, so no anonymous rate limit and no token.
+ * where upstream has committed Lean changes without regenerating the artifact,
+ * and then the kernel image's size report from the kernel's CI at the commit
+ * the snapshot describes: a few REST calls to api.github.com and one artifact
+ * download. GitHub serves artifacts only to an authenticated caller, so this
+ * step needs a token (`GH_TOKEN` or `GITHUB_TOKEN`); any token that can read
+ * a public repository will do. It is read once at start, removed from the
+ * environment so no child process (git, unzip) inherits it, and sent only in
+ * the Authorization header of requests to api.github.com — never to the
+ * storage host an artifact download redirects to.
  */
 import { writeFile, readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
 import { readFileSync, existsSync } from 'node:fs';
@@ -48,6 +55,17 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  assemblyCodeLines,
+  compiledLeanLines,
+  imageJobSucceeded,
+  withKernelTotals,
+  imageRunCandidates,
+  kernelCrates,
+  kernelImageFacts,
+  kernelRustLines,
+  reportEntry
+} from './lib/kernel-size.mjs';
 import {
   canonicalCrossChecks,
   canonicalMetricsIssues,
@@ -83,6 +101,19 @@ const MANIFEST_PATH = 'lakefile.toml';
 const TRACES_PATH = 'docs/execution-traces.json';
 /* The user-space crate whose wrappers the landing page says cover the whole syscall surface. */
 const WRAPPER_CRATE = 'sele4n-sys';
+/* Where the kernel's CI publishes the image it builds and the image's size
+   report (`scripts/kernel_image_report.py`). */
+const KERNEL_CI_WORKFLOW = 'lean_action_ci.yml';
+const KERNEL_IMAGE_ARTIFACT = 'rpi5-kernel-image';
+const KERNEL_IMAGE_REPORT = 'kernel-image-report.json';
+/* The artifact carries the ELF and the flat image beside the report; one far
+   past that is not the artifact this reads. */
+const KERNEL_ARTIFACT_MAX_BYTES = 512 * 1024 * 1024;
+const GITHUB_API = 'https://api.github.com';
+/* Read once, then taken out of the environment before anything is spawned. */
+const GITHUB_TOKEN = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
+delete process.env.GH_TOKEN;
+delete process.env.GITHUB_TOKEN;
 
 const ROOT = new URL('../', import.meta.url);
 const SITE_FILE = new URL('data/site-data.json', ROOT);
@@ -615,6 +646,137 @@ async function writeTraces(work, head, version, callGraph) {
   console.log(`   traces      ${traces.scenarios.length} scenario(s), ${steps} step(s), source=${traces.source}, grounded at ${head.commitSha.slice(0, 7)}`);
 }
 
+// ── Kernel size ────────────────────────────────────────────────────────────
+
+/** One GET against the REST API, authenticated; the response itself, unread. */
+async function githubRequest(path, options = {}) {
+  if (!GITHUB_TOKEN) {
+    throw new Error(
+      `the kernel image report needs a GitHub token: GitHub serves Actions artifacts only to an authenticated caller. ` +
+      `Set GH_TOKEN (any token that can read a public repository).`
+    );
+  }
+  const response = await fetch(`${GITHUB_API}${path}`, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(120_000),
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${GITHUB_TOKEN}`,
+      'User-Agent': 'sele4n-site-sync',
+      'X-GitHub-Api-Version': '2022-11-28'
+    },
+    ...options
+  });
+  return response;
+}
+
+async function githubJson(path) {
+  const response = await githubRequest(path);
+  if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
+  return response.json();
+}
+
+/**
+ * `kernel-image-report.json` from the kernel CI's image artifact at exactly
+ * `commitSha`, with the run it came from. The snapshot describes one
+ * revision, so an image built at any other commit is not its image: when no
+ * successful run at that commit carries the artifact, the sync fails and
+ * says so rather than quote another revision's size.
+ */
+async function fetchKernelImageReport(commitSha) {
+  const listing = await githubJson(
+    `/repos/${REPO}/actions/workflows/${KERNEL_CI_WORKFLOW}/runs?head_sha=${commitSha}&status=completed&per_page=100`);
+  const runs = imageRunCandidates(listing.workflow_runs, commitSha);
+  for (const run of runs) {
+    const jobs = await githubJson(`/repos/${REPO}/actions/runs/${run.id}/jobs?per_page=100`);
+    if (!imageJobSucceeded(jobs.jobs)) continue;
+    const artifacts = await githubJson(`/repos/${REPO}/actions/runs/${run.id}/artifacts?name=${KERNEL_IMAGE_ARTIFACT}&per_page=100`);
+    const artifact = (artifacts.artifacts || []).find((entry) => entry.name === KERNEL_IMAGE_ARTIFACT && !entry.expired
+      && Number.isInteger(entry.id));
+    if (!artifact) continue;
+    if (!(artifact.size_in_bytes <= KERNEL_ARTIFACT_MAX_BYTES)) {
+      throw new Error(`${KERNEL_IMAGE_ARTIFACT} of run ${run.id} is ${artifact.size_in_bytes} bytes, past the ${KERNEL_ARTIFACT_MAX_BYTES} this reads`);
+    }
+    // The API answers with a redirect to short-lived storage. The token goes
+    // to api.github.com only; the storage URL carries its own signature.
+    const redirect = await githubRequest(`/repos/${REPO}/actions/artifacts/${artifact.id}/zip`);
+    const location = redirect.headers.get('location');
+    if (redirect.status !== 302 || !location || !location.startsWith('https://')) {
+      throw new Error(`the download of ${KERNEL_IMAGE_ARTIFACT} (run ${run.id}) answered ${redirect.status} with no https redirect`);
+    }
+    const download = await fetch(location, { redirect: 'error', signal: AbortSignal.timeout(300_000) });
+    if (!download.ok) throw new Error(`the ${KERNEL_IMAGE_ARTIFACT} archive of run ${run.id} answered ${download.status}`);
+    const bytes = Buffer.from(await download.arrayBuffer());
+    if (bytes.length > KERNEL_ARTIFACT_MAX_BYTES) throw new Error(`the ${KERNEL_IMAGE_ARTIFACT} archive is ${bytes.length} bytes`);
+
+    // Unpacked by the real tool, one named entry to stdout: nothing in the
+    // archive is written to disk under a name it chose.
+    const dir = await mkdtemp(join(tmpdir(), 'sele4n-image-'));
+    try {
+      const zip = join(dir, 'artifact.zip');
+      await writeFile(zip, bytes);
+      const found = reportEntry(execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }), KERNEL_IMAGE_REPORT);
+      if (found.issue) throw new Error(`${KERNEL_IMAGE_ARTIFACT} of run ${run.id}: ${found.issue}`);
+      const text = execFileSync('unzip', ['-p', zip, found.entry], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      return { report: JSON.parse(text), runId: run.id };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+  throw new Error(
+    `no ${KERNEL_CI_WORKFLOW} run at ${commitSha.slice(0, 7)} has a passing image job and its ${KERNEL_IMAGE_ARTIFACT}, so the kernel's image ` +
+    `size at the snapshot's commit is unknown. The snapshot is pinned to the commit ${METRICS_PATH} was generated at; ` +
+    `that commit needs a push or workflow_dispatch run of the kernel's CI (a pull_request run builds a merge commit), ` +
+    `and its artifact expires after 90 days.`
+  );
+}
+
+/**
+ * The `kernel` block of site-data: the image from the CI report, the compiled
+ * Lean the report names when it names any, and the Rust and assembly of the
+ * crates the kernel binary is built from.
+ */
+async function buildKernelSize(work, head, rust) {
+  if (process.env.SELE4N_KERNEL_IMAGE === 'skip') {
+    // Development only, where the artifact's storage host is unreachable: the
+    // snapshot is written without its kernel block, which validate-data.mjs
+    // refuses, so a run like this can never be published.
+    console.warn('⚠️  SELE4N_KERNEL_IMAGE=skip: the kernel block is left out; this snapshot cannot pass validation.');
+    return undefined;
+  }
+  const { report, runId } = await fetchKernelImageReport(head.commitSha);
+  const image = kernelImageFacts(report);
+  if (image.issues.length) {
+    throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} cannot be quoted:\n  ${image.issues.join('\n  ')}`);
+  }
+
+  const rustLines = kernelRustLines(rust);
+  if (!rustLines) throw new Error('no crate of the Rust workspace declares the kernel binary target');
+  const { crates } = kernelCrates(rust);
+  const asmFiles = head.files.filter((path) => /\.[sS]$/.test(path)
+    && crates.some((crate) => path.startsWith(`${crate.path}/src/`)));
+  if (!asmFiles.length) throw new Error('the kernel crates carry no assembly source; the boot path is written in it');
+  const asmLines = asmFiles.reduce((total, path) => total + assemblyCodeLines(readFileSync(inCheckout(work, path), 'utf8')), 0);
+
+  const kernel = {
+    imageRunId: runId,
+    ...image.facts,
+    rustLines: rustLines.lines,
+    rustCrates: rustLines.crates,
+    asmLines,
+    asmFiles: asmFiles.length
+  };
+  if (report.lean_compiled_source !== undefined) {
+    const lean = compiledLeanLines(report.lean_compiled_source, (path) =>
+      (existsSync(inCheckout(work, path)) ? readFileSync(inCheckout(work, path), 'utf8') : undefined));
+    if (lean.issues.length) {
+      throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} names compiled Lean this checkout does not have:\n  ${lean.issues.join('\n  ')}`);
+    }
+    Object.assign(kernel, { leanLines: lean.lines, leanDeclarations: lean.declarations, leanModules: lean.modules });
+  }
+  return withKernelTotals(kernel);
+}
+
 // ── Run ────────────────────────────────────────────────────────────────────
 
 const { work, codebaseMap, head, sourceDigest, currentWithRef } = await acquire();
@@ -630,6 +792,8 @@ try {
   const siteData = buildSiteData(codebaseMap, head, sourceDigest, work, sourceAnchors);
   const mapData = buildMapData(codebaseMap, head, sourceDigest, work);
   assertSyscallWrapperCoverage(codebaseMap, work, mapData.rust, siteData.syscalls);
+  const kernel = await buildKernelSize(work, head, mapData.rust);
+  if (kernel) siteData.kernel = kernel;
   // The call graph ships as a file of its own, loaded by the declaration view
   // on first use; it carries the snapshot's provenance so the two cannot drift.
   const callGraphData = splitCallGraph(mapData);
@@ -651,6 +815,8 @@ try {
   console.log(`   callgraph   ${callers} declarations with calls across ${Object.keys(callGraphData.callGraph).length} modules`);
   const rustFiles = mapData.rust.crates.reduce((total, crate) => total + crate.sourceFiles, 0);
   console.log(`   rust        ${mapData.rust.crates.length} crate(s) · ${rustFiles} source files · ${mapData.rust.crates.map((crate) => crate.name).join(', ')}`);
+  const k = siteData.kernel;
+  if (k) console.log(`   kernel      ${formatNumber(k.imageBytes)} B image (run ${k.imageRunId}) · ${formatNumber(k.rustLines)} Rust · ${formatNumber(k.asmLines)} asm${k.leanLines === undefined ? ' · compiled Lean not in the report' : ` · ${formatNumber(k.leanLines)} compiled Lean`}`);
   const anchorCount = Object.values(sourceAnchors).reduce((total, labels) => total + Object.keys(labels).length, 0);
   console.log(`   anchors     ${anchorCount} deep link(s) resolved across ${Object.keys(sourceAnchors).length} source file(s)`);
 } finally {

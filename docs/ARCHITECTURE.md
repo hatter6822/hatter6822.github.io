@@ -855,15 +855,13 @@ wholesale. Those copies said `546` build jobs while `index.html` said `574`.
   the README badge and `rust/Cargo.toml`. Reading the mirror published a mirror
   of a mirror, so `readProjectVersion()` reads the declaration from the same
   pinned checkout and `canonicalCrossChecks` reports any disagreement.
-- **Five figures are counted off the digest-verified sources**, which the
+- **Four figures are counted off the digest-verified sources**, which the
   artifact's inventory cannot answer on its own: `syscalls` (constructors of
-  `inductive SyscallId`), `externs` (`@[extern …]` declarations), the two
+  `inductive SyscallId`), `externs` (`@[extern …]` declarations), and the two
   enforcement-boundary sizes, read from the `.length = N` statements the kernel
-  proves by `rfl`, and `frozenSyscalls`, the length `frozenOpCoverage_count`
-  proves by `decide` (`provedLength()`). Reading the theorem rather than a
-  sentence about it is what upstream's own docstring asks for; the Execute-phase
-  paragraph said "20 of the kernel's syscalls" a release after upstream's
-  count had fallen to 18.
+  proves by `rfl` (`provedLength()`). Reading the theorem rather than a
+  sentence about it is what upstream's own docstring asks for. (A fifth,
+  `frozenSyscalls`, went with the frozen stack in kernel 0.37.197.)
 - **A table that enumerates a counted surface is held to the count.** The API
   Surface rows are hand-written (each names its implementing file), so
   `static-values.test.mjs` requires them to list every number in
@@ -2333,3 +2331,38 @@ that landed upstream alongside it (`frozenOpCoverage_count` no longer
 exists, so the sync stops on `frozenSyscalls`), and that is a separate
 change. The Robin Hood subsystem figures and the `RobinHood/Core.lean`
 anchor were dropped from `data/site-data.json` with the spans that read them.
+
+## The kernel's size on the landing page (0.39.0)
+
+The landing page's headline line count is production Lean: about 690,000
+lines of specification, invariants and proofs, none of which is in the image
+the board boots. Readers took it for the kernel's size. The page now states the
+kernel's own size, from `site-data.json#kernel`, in the hero and in a section
+of its own beside the proof corpus:
+
+- **Image size** is `flat_bytes` of the kernel CI's `kernel-image-report.json`
+  (artifact `rpi5-kernel-image`, job "Lean aarch64 Archive") at exactly the
+  snapshot's commit, from a `push` or `workflow_dispatch` run whose image job
+  passed. `kernelImageFacts` holds the report's totals to its section map.
+  No such run, no publish: another revision's image is never quoted.
+- **Lines** are the code the image is built from: the production code lines of
+  the crates the `sele4n-kernel` binary links (`kernelCrates`), the assembly
+  under them, and, once the report lists the Lean declarations the compiled
+  kernel reaches (`lean_compiled_source.declarations`), the non-blank,
+  non-comment lines of those declarations' source ranges. Until then the
+  compiled-Lean row and the combined figure read as "native" and say the Lean
+  count is pending (`data-live-when` / `data-live-unless`), rather than an
+  estimate standing in for it.
+- The Rust scanner gained `codeLines` / `testCodeLines`, attributed to test or
+  production by the same rules as the `unsafe` counters.
+- Fetching the artifact needs a token: GitHub serves artifacts only to an
+  authenticated caller. The sync workflow passes `github.token` to the sync
+  step; the script deletes it from its environment before spawning anything
+  and sends it only to api.github.com, never to the storage host the download
+  redirects to.
+
+The same release resyncs to seLe4n 0.37.198: `frozenSyscalls` and the
+frozen-ops, radix-tree and service entries of `SITE_SUBSYSTEMS` are gone with
+the code they counted, the simulator follows the new scheduler (the head of the
+highest queue, unfunded heads parked, no deadlines), and the landing page's
+retired FrozenState, RadixTree, service-registry and EDF text is rewritten.

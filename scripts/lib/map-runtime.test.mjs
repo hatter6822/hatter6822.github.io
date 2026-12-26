@@ -2466,7 +2466,7 @@ test('every production Rust source file is one graph node, and test targets are 
   }
 
   /* Each crate contributes exactly one root, and it is the crate's own name. */
-  assert.deepEqual(Array.from(graph.crateRoots), ['sele4n-types', 'sele4n-abi', 'sele4n-sys', 'sele4n-hal', 'sele4n-lean-boundary'],
+  assert.deepEqual(Array.from(graph.crateRoots), ['sele4n-types', 'sele4n-abi', 'sele4n-sys', 'sele4n-lean-runtime', 'sele4n-hal', 'sele4n-lean-boundary'],
     'crate roots keep workspace order and are addressed by the bare crate name');
   for (const root of graph.crateRoots) {
     assert.equal(graph.byName[root].isRoot, true);
@@ -2793,6 +2793,7 @@ test('crate dependencies keep their table, and a workspace member is navigable f
   const { hooks } = await loadBundledState();
   const hal = Array.from(hooks.rustCrateDependencies(hooks.rustNode('sele4n-hal').crate), (dep) => [dep.name, dep.label, dep.navigable]);
   assert.deepEqual(hal, [
+    ['sele4n-lean-runtime', 'workspace crate', true],
     ['loom', 'under cfg(loom)', false],
     ['sele4n-types', 'test-only', true],
     ['sele4n-abi', 'test-only', true],

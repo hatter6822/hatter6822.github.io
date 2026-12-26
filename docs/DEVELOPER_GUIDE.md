@@ -352,8 +352,14 @@ definitions) and records the commit as `sourceRef` — so the trace snapshot
 carries map-data's `commitSha` too. Any issue aborts the write, naming it.
 
 Network shape: one shallow clone, plus one commit fetch on the rare path where
-upstream has committed Lean changes without regenerating the artifact. No REST
-calls, so no anonymous rate limit and no token.
+upstream has committed Lean changes without regenerating the artifact, then
+the kernel image's size report: a few REST calls to api.github.com and one
+download of the kernel CI's `rpi5-kernel-image` artifact at the snapshot's
+commit. GitHub serves artifacts only to an authenticated caller, so the sync
+needs `GH_TOKEN` (any token that can read a public repository); it removes the
+token from its environment before spawning anything and sends it to
+api.github.com only. `SELE4N_KERNEL_IMAGE=skip` is a development escape that
+leaves the kernel block out, which `validate-data.mjs` refuses.
 
 Run when any upstream data needs refreshing.
 
@@ -477,6 +483,7 @@ Node tests for parser and validation correctness:
 - `data-validation.test.mjs`: schema and invariant validation checks, null/non-object root rejection, type enforcement, duplicate module detection, non-string module array entries.
 - `map-runtime.test.mjs`: map runtime compatibility, behavior checks, all four assurance levels (linked/partial/local/none), the default module rule, `moduleSubsystem`, subsystem-grouped lane entries, inventory retention across canonical and tree refreshes, `rust` block pass-through, the production/test `unsafe` summary and detail line, plural fallbacks, tab selection, locale digit grouping — and the 0.31.0 model: the Rust graph (one node per production file, test targets excluded, node addressing per role, parent/child and sibling edges), the boundary index (key normalisation, the four relations, the FFI seam in the bundled snapshot, band symmetry and direction), and the scope (node membership, defaults, URL whitelisting, selection fallback on a narrowing switch).
 - `map-toolbar.test.mjs`: structural assertions for map toolbar placement, accessibility labels, removed controls, `.sr-only` CSS definition, `:empty` interior menu behavior, empty initial container state, CSS containment, cursor interactivity, legend ARIA roles, self-edge guard, clean function signatures, DocumentFragment usage, interior menu item flex layout and hover state, CSS transitions, kind label alignment, `focus-visible` outlines, scrollbar styling, grid overflow prevention, navigable item flex-wrap, href guards, declaration search function exports (`declarationSearchMatch`, `declarationSearchMatches`, `buildDeclarationSearchIndex`, `searchDeclarationsInModule`), `declarationSearchList` state tracking, and edge layer `aria-hidden` accessibility.
+- `kernel-size.test.mjs`: the kernel image report, the compiled-Lean and Rust/assembly line counts and the CI run selection (`kernel-size.mjs`; see `docs/TESTING.md`).
 - `trace-analysis.test.mjs`: trace schema v5 validation (one broken decision per test), the engine's semantics, and grounding (`trace-anchors.mjs`) (see `docs/TESTING.md`).
 - `run-runtime.test.mjs`: boots the real `assets/js/trace-engine.js`, `assets/js/run-scenes.js` and `assets/js/run.js` in a `vm` DOM shim and exercises the Simulator end-to-end: every scene, the sandbox's perturbations, adoption refusals (see `docs/TESTING.md`).
 - `csp-html.test.mjs`: each page carries exactly the reviewed Content-Security-Policy, directive by directive, ahead of anything it governs; no inline script, handler, `javascript:` link or `style="…"` attribute; `rel="noopener noreferrer"` on every `target="_blank"` link in the pages and the locales.
