@@ -91,22 +91,35 @@
      entries restate what the crates' own manifests say of themselves ("Safe
      high-level syscall wrappers", "ARM64 register ABI layer", "ARM64 Hardware
      Abstraction Layer", "Core types"). A crate the table does not name is
-     "shared": it gets no direction rather than a guessed one. */
+     "shared": it gets no direction rather than a guessed one.
+
+     The one entry that does decide existence is `runtime`: sele4n-lean-runtime
+     is "the freestanding Rust runtime that Lean-compiled C links against", so
+     its functions implement Lean's own primitives (`string::push` is
+     `String.push`), reached through `lean_*` C symbols, never through a kernel
+     declaration's name. Matched by name, its `push`, `apply` and `mk` paired
+     with unrelated kernel definitions. */
   var RUST_CRATE_STRATUM = {
     "sele4n-types": "shared",
     "sele4n-abi": "boundary",
     "sele4n-sys": "userspace",
-    "sele4n-hal": "hardware"
+    "sele4n-hal": "hardware",
+    "sele4n-lean-runtime": "runtime"
   };
 
-  /* Lean declaration kinds that name a thing (as opposed to opening a scope).
-     Only these take part in the boundary match: a `namespace ThreadId` is not
-     a second declaration of ThreadId. */
+  /* Lean declaration kinds that can have a Rust counterpart: the ones that
+     define something code runs with. A `namespace ThreadId` is not a second
+     declaration of ThreadId, and a proof has no runtime presence at all: with
+     theorems in the match, `fn cspace_mint` paired with 26 lemmas named after
+     the operation (`KernelRecords.Capability.cspaceMint`) and `struct Tcb`
+     with `theorem tcb`. Instances are named after what they instantiate. */
   var BRIDGE_LEAN_KINDS = {
-    inductive: true, structure: true, "class": true, def: true, theorem: true,
-    lemma: true, example: true, instance: true, opaque: true, abbrev: true,
-    axiom: true, constant: true
+    inductive: true, structure: true, "class": true, def: true, opaque: true,
+    abbrev: true, axiom: true, constant: true
   };
+
+  /* Rust item kinds that declare a type; the rest declare values. */
+  var BRIDGE_RUST_TYPE_KINDS = { struct: true, "enum": true, union: true, trait: true, type: true };
 
   /* Lean kinds with no Lean body: the declaration exists, the implementation
      is somewhere else. Paired with a Rust `fn` of the same name this is the
@@ -213,6 +226,12 @@
     extension: ["declare_syntax_cat", "syntax_cat", "syntax", "macro", "macro_rules", "notation", "infix", "infixl", "infixr", "prefix", "postfix", "elab", "elab_rules", "term_elab", "command_elab", "tactic"],
     contextInit: ["universe", "universes", "variable", "variables", "parameter", "parameters", "section", "namespace", "end", "initialize"]
   };
+  /* The object kinds that define something the kernel computes with: types,
+     functions, instances and the opaque constants the HAL implements. Proofs
+     (theorem, lemma, example) and axioms are not definitions. The header's
+     Definitions card counts these beside Theorems, which is the proportion
+     a reader wants: how much code, and how much proof about it. */
+  var DEFINITION_KINDS = ["inductive", "structure", "class", "def", "instance", "opaque", "abbrev", "constant", "constants"];
   var INTERIOR_KIND_GROUP_ORDER = ["object", "contextInit", "extension"];
   var INTERIOR_KIND_GROUP_LABELS_EN = {
     object: "Objects",
@@ -612,14 +631,33 @@
     return "other";
   }
 
+  /* Which half of an Operations/Invariant pair a module belongs to. A
+     subsystem's half is a tree, not one file: `SeLe4n.Kernel.IPC.Invariant`
+     is an import-only hub over 96 modules under `…IPC.Invariant.*`, and the
+     theorems live in those. The first `Operations` or `Invariant` segment
+     decides, so `SeLe4n.Kernel.InformationFlow.Invariant.Operations` is a
+     module of InformationFlow's invariant half, not a pair of its own.
+     Through 0.39.0 only the hub files counted: every hub carried 0 theorems,
+     the import test asked whether one hub imported the other directly (only
+     Lifecycle's did), and lone halves and that nested name were counted as
+     pairs — "8 Ops/Inv Pairs, 1 Linked" for five real pairs, all linked. */
+  function proofSide(moduleName) {
+    var parts = String(moduleName || "").split(".");
+    for (var i = 1; i < parts.length; i++) {
+      if (parts[i] === "Operations") return { base: parts.slice(0, i).join("."), kind: "operations" };
+      if (parts[i] === "Invariant") return { base: parts.slice(0, i).join("."), kind: "invariant" };
+    }
+    return null;
+  }
+
   function moduleKind(moduleName) {
-    if (/\.Operations$/.test(moduleName)) return "operations";
-    if (/\.Invariant$/.test(moduleName)) return "invariant";
-    return "other";
+    var side = proofSide(moduleName);
+    return side ? side.kind : "other";
   }
 
   function moduleBase(moduleName) {
-    return moduleName.replace(/\.(Operations|Invariant)$/, "");
+    var side = proofSide(moduleName);
+    return side ? side.base : String(moduleName || "");
   }
 
   /* The namespace a module is filed under, capped at three segments so deep
@@ -964,18 +1002,39 @@
     return degree;
   }
 
+  /* The two hubs of the pair a module belongs to, other than itself. */
   function relatedProofModules(name) {
-    var base = moduleBase(name);
+    var pair = findProofPair(name);
     var out = [];
-    var ops = base + ".Operations";
-    var inv = base + ".Invariant";
-    if (state.moduleMap[ops] && ops !== name) out.push(ops);
-    if (state.moduleMap[inv] && inv !== name) out.push(inv);
+    if (!pair) return out;
+    if (pair.operationsModule && pair.operationsModule !== name) out.push(pair.operationsModule);
+    if (pair.invariantModule && pair.invariantModule !== name) out.push(pair.invariantModule);
     return out;
   }
 
+  /* Only a module inside one of the pair's two halves belongs to it: a
+     module that merely shares the base's name (`SeLe4n.Kernel.IPC` itself)
+     is neither half. */
   function findProofPair(name) {
-    return state.proofPairMap[moduleBase(name)] || null;
+    var side = proofSide(name);
+    return side ? (state.proofPairMap[side.base] || null) : null;
+  }
+
+  /* Declaration surface over every module of both halves, computed once per
+     pair: each member module's assurance reads the same figures. */
+  function pairSurface(pair) {
+    if (pair.surface) return pair.surface;
+    var members = pair.operationsModules.concat(pair.invariantModules);
+    var surface = { total: 0, objects: 0, extensions: 0 };
+    for (var i = 0; i < members.length; i++) {
+      var interior = interiorCodeForModule(members[i]);
+      surface.total += interior.total || 0;
+      surface.objects += objectDeclarationCount(interior);
+      surface.extensions += extensionDeclarationCount(interior);
+    }
+    surface.verifiable = surface.objects + Math.floor(surface.extensions * 0.5);
+    pair.surface = surface;
+    return surface;
   }
 
   function objectDeclarationCount(interior) {
@@ -986,6 +1045,16 @@
     var count = 0;
     for (var i = 0; i < objectKinds.length; i++) {
       count += ((interior.byKind || {})[objectKinds[i]] || []).length;
+    }
+    return count;
+  }
+
+  function definitionCount(meta) {
+    var byKind = (meta && meta.symbols && meta.symbols.byKind) || {};
+    var count = 0;
+    for (var i = 0; i < DEFINITION_KINDS.length; i++) {
+      var list = byKind[DEFINITION_KINDS[i]];
+      if (Array.isArray(list)) count += list.length;
     }
     return count;
   }
@@ -1027,18 +1096,14 @@
       ? Math.min(1, degree.theorems / Math.max(1, verifiableArea))
       : 0;
 
-    if (pair && pair.invariantImportsOperations) {
+    if (pair && pair.linked) {
       var pairTheorems = pair.operationsTheorems + pair.invariantTheorems;
 
-      /* Pair-wide coverage: compute verifiable surface area across both modules */
-      var opsInterior = pair.operationsModule ? interiorCodeForModule(pair.operationsModule) : { total: 0 };
-      var invInterior = pair.invariantModule ? interiorCodeForModule(pair.invariantModule) : { total: 0 };
-      var pairObjectDecls = (pair.operationsModule ? objectDeclarationCount(opsInterior) : 0)
-        + (pair.invariantModule ? objectDeclarationCount(invInterior) : 0);
-      var pairExtDecls = (pair.operationsModule ? extensionDeclarationCount(opsInterior) : 0)
-        + (pair.invariantModule ? extensionDeclarationCount(invInterior) : 0);
-      var pairVerifiable = pairObjectDecls + Math.floor(pairExtDecls * 0.5);
-      var pairTotalDeclarations = (opsInterior.total || 0) + (invInterior.total || 0);
+      /* Pair-wide coverage: verifiable surface across every module of both halves */
+      var surface = pairSurface(pair);
+      var pairObjectDecls = surface.objects;
+      var pairVerifiable = surface.verifiable;
+      var pairTotalDeclarations = surface.total;
       var pairCoverage = pairVerifiable > 0
         ? Math.min(1, pairTheorems / Math.max(1, pairVerifiable))
         : 0;
@@ -1053,7 +1118,9 @@
         : (pairCoverage >= 0.4 && pairTheorems >= 3) ? "strong"
         : (pairCoverage >= 0.15 || pairTheorems >= 2) ? "moderate"
         : "emerging";
-      var densityBonus = pairTheorems > 0 ? pairTheorems * 2 : 0;
+      /* The bonus is the module's own theorems: every module of a half shares
+         the pair's totals, so they cannot rank one member above another. */
+      var densityBonus = degree.theorems * 2;
       result = {
         level: "linked",
         label: "Linked proof chain (" + strengthLabel + ")",
@@ -1069,51 +1136,26 @@
         strength: strengthLabel
       };
     } else if (pair) {
-      var partialTheorems = (pair.operationsTheorems || 0) + (pair.invariantTheorems || 0);
-      var missingHalf = !pair.operationsModule ? "Operations"
-        : !pair.invariantModule ? "Invariant"
-        : "import link";
-
-      /* Partial coverage: compute verifiable surface area for existing pair modules */
-      var partialPairDecl = 0;
-      var partialObjectDecl = 0;
-      var partialVerifiable = 0;
-      if (pair.operationsModule) {
-        var opsInt = interiorCodeForModule(pair.operationsModule);
-        partialPairDecl += (opsInt.total || 0);
-        partialObjectDecl += objectDeclarationCount(opsInt);
-        partialVerifiable += verifiableSurfaceArea(opsInt);
-      }
-      if (pair.invariantModule) {
-        var invInt = interiorCodeForModule(pair.invariantModule);
-        partialPairDecl += (invInt.total || 0);
-        partialObjectDecl += objectDeclarationCount(invInt);
-        partialVerifiable += verifiableSurfaceArea(invInt);
-      }
+      /* Both halves exist (a pair needs both) but no import path joins them. */
+      var partialTheorems = pair.operationsTheorems + pair.invariantTheorems;
+      var partialSurface = pairSurface(pair);
+      var partialVerifiable = partialSurface.verifiable;
       var partialCoverage = partialVerifiable > 0
         ? Math.min(1, partialTheorems / Math.max(1, partialVerifiable))
         : theoremRatio;
-
-      /* Partial strength: "disconnected" when both modules exist but import is
-         missing (fixable); "incomplete" when a half is absent (needs creation) */
-      var partialStrength = missingHalf === "import link" ? "disconnected" : "incomplete";
-      if (partialTheorems === 0) partialStrength = "weak";
+      var partialStrength = partialTheorems === 0 ? "weak" : "disconnected";
 
       result = {
         level: "partial",
         label: "Partial proof context (" + partialStrength + ")",
-        detail: "Proof pair " + (missingHalf === "import link"
-          ? "exists but Invariant does not import Operations"
-          : "is incomplete \u2014 " + missingHalf + " module is absent")
+        detail: "Proof pair exists but no import path joins its Operations and Invariant modules"
           + (partialTheorems > 0 ? ". " + partialTheorems + " theorem" + (partialTheorems === 1 ? "" : "s") + " across " + partialVerifiable + " verifiable declaration" + (partialVerifiable === 1 ? "" : "s") + " (" + Math.round(partialCoverage * 100) + "% coverage)" : "")
-          + ". " + (missingHalf === "import link"
-            ? "Add an import from Invariant to Operations to complete the proof chain."
-            : "Create the " + missingHalf + " module to establish the proof pair."),
-        score: degree.score + partialTheorems,
+          + ". Import one half from the other to complete the proof chain.",
+        score: degree.score + degree.theorems,
         theoremDensity: partialTheorems,
         coverage: partialCoverage,
-        pairDeclarations: partialPairDecl,
-        objectDeclarations: partialObjectDecl,
+        pairDeclarations: partialSurface.total,
+        objectDeclarations: partialSurface.objects,
         verifiableDeclarations: partialVerifiable,
         strength: partialStrength
       };
@@ -1727,7 +1769,7 @@
         if (layer !== "all" && meta.layer !== layer) return false;
         if (state.proofLinkedOnly) {
           var pair = findProofPair(name);
-          if (!pair || !pair.invariantImportsOperations) return false;
+          if (!pair || !pair.linked) return false;
         }
         return true;
       });
@@ -2937,7 +2979,7 @@
         var pairParts = [];
         if (pairInfo.operationsModule) pairParts.push("ops=" + pairInfo.operationsModule);
         if (pairInfo.invariantModule) pairParts.push("inv=" + pairInfo.invariantModule);
-        pairLine = "\nproof pair: " + pairParts.join(", ") + (pairInfo.invariantImportsOperations ? " (linked)" : " (unlinked)");
+        pairLine = "\nproof pair: " + pairParts.join(", ") + " (" + pairInfo.operationsModules.length + " + " + pairInfo.invariantModules.length + " modules, " + (pairInfo.linked ? "linked" : "unlinked") + ")";
       }
       return roleLabel + "\n" + name + "\npath: " + ctx.path + "\ntheorems: " + ctx.degree.theorems + " | obj: " + objCount + " | ext: " + extCount + " | verifiable: " + vArea + " | total: " + interior.total + " | fan-in: " + ctx.degree.incoming + " | fan-out: " + ctx.degree.outgoing + "\nactive kinds: " + (kindPreview || "none") + "\nassurance: " + ctx.assurance.label + coverageLine + pairLine;
     }
@@ -4482,6 +4524,18 @@
     return raw.toLowerCase().replace(/_/g, "");
   }
 
+  /* A type pairs with a type and a value with a value. Lean says which a
+     declaration is by its kind, and for a `def`, `abbrev` or `opaque` by its
+     name: Lean's naming convention writes types UpperCamelCase and terms
+     lowerCamelCase. Folding case away otherwise paired `struct ObjId` with
+     the accessor `def objId`, `enum Syscall` with `def syscall`, and
+     `fn in_flight_context` with `structure InFlightContext`. */
+  function bridgeKindsAgree(rustKind, leanKind, leanName) {
+    var leanIsType = leanKind === "structure" || leanKind === "inductive" || leanKind === "class"
+      || ((leanKind === "def" || leanKind === "abbrev" || leanKind === "opaque") && /^[A-Z]/.test(String(leanName || "")));
+    return Boolean(BRIDGE_RUST_TYPE_KINDS[rustKind]) === leanIsType;
+  }
+
   function bridgeRelation(rustKind, leanKind, crateName) {
     if (rustKind !== "fn") return "shares";
     if (BRIDGE_FOREIGN_LEAN_KINDS[leanKind]) return "implements";
@@ -4572,6 +4626,7 @@
            emptying the boundary (see carriesExportFlag). */
         if (!(carriesExportFlag ? item.exported === true : item.visibility === "pub")) continue;
         if (!BRIDGE_RUST_KINDS[item.kind]) continue;
+        if (rustCrateStratum(node.crateName) === "runtime") continue;
         var screenKey = bridgeScreenKey(item.name);
         if (!screenKey) continue;
         screen[screenKey] = true;
@@ -4588,6 +4643,7 @@
       if (!matches) continue;
       for (var m = 0; m < matches.length; m++) {
         var lean = matches[m];
+        if (!bridgeKindsAgree(item.kind, lean.kind, lean.name)) continue;
         var relation = bridgeRelation(item.kind, lean.kind, node.crateName);
         var edgeKey = nodeName + "\u0000" + lean.module + "\u0000" + relation;
         var edge = edges[edgeKey];
@@ -4988,34 +5044,71 @@
     return false;
   }
 
-  function buildPairs() {
+  /* Whether an import path leads from any module of `from` to any module of
+     `to`, over the production graph. */
+  function sideReaches(from, to) {
+    var targets = Object.create(null);
+    for (var t = 0; t < to.length; t++) targets[to[t]] = true;
+    var seen = Object.create(null);
+    var queue = from.slice();
+    for (var f = 0; f < from.length; f++) seen[from[f]] = true;
+    for (var q = 0; q < queue.length; q++) {
+      var imports = state.importsFrom[queue[q]] || [];
+      for (var i = 0; i < imports.length; i++) {
+        var next = imports[i];
+        if (targets[next]) return true;
+        if (seen[next]) continue;
+        seen[next] = true;
+        queue.push(next);
+      }
+    }
+    return false;
+  }
+
+  function sumTheorems(names) {
+    var total = 0;
+    for (var i = 0; i < names.length; i++) total += (state.moduleMeta[names[i]] || {}).theorems || 0;
+    return total;
+  }
+
+  /* A pair is a subsystem with both halves (see proofSide). It is linked when
+     an import path joins the halves in either direction: the invariant
+     modules import the transitions they state facts about, or the
+     preservation proofs filed under Operations import the invariants. */
+  function computeProofPairs() {
     var groups = Object.create(null);
-    var totals = { theorems: 0, pairs: 0, linked: 0, importEdges: 0 };
+    var totals = { theorems: 0, pairs: 0, linked: 0, importEdges: 0, definitions: 0 };
 
     for (var i = 0; i < state.modules.length; i++) {
       var name = state.modules[i];
       var meta = state.moduleMeta[name] || {};
       totals.theorems += meta.theorems || 0;
+      totals.definitions += definitionCount(meta);
       totals.importEdges += (state.importsFrom[name] || []).length;
-      if (meta.kind !== "operations" && meta.kind !== "invariant") continue;
-      if (!groups[meta.base]) groups[meta.base] = {};
-      /* Preserve first occurrence: skip if this base+kind slot is already claimed */
-      if (!groups[meta.base][meta.kind]) groups[meta.base][meta.kind] = name;
+      var side = proofSide(name);
+      if (!side) continue;
+      if (!groups[side.base]) groups[side.base] = { operations: [], invariant: [] };
+      groups[side.base][side.kind].push(name);
     }
 
     var pairs = [];
     for (var base in groups) {
-      var ops = groups[base].operations || "";
-      var inv = groups[base].invariant || "";
-      if (!ops && !inv) continue;
-      var linked = ops && inv && (state.importsFrom[inv] || []).indexOf(ops) !== -1;
+      var ops = groups[base].operations;
+      var inv = groups[base].invariant;
+      if (!ops.length || !inv.length) continue;
+      ops.sort(compareText);
+      inv.sort(compareText);
+      var opsHub = state.moduleMap[base + ".Operations"] ? base + ".Operations" : ops[0];
+      var invHub = state.moduleMap[base + ".Invariant"] ? base + ".Invariant" : inv[0];
       pairs.push({
         base: base,
-        operationsModule: ops,
-        invariantModule: inv,
-        operationsTheorems: ops && state.moduleMeta[ops] ? state.moduleMeta[ops].theorems : 0,
-        invariantTheorems: inv && state.moduleMeta[inv] ? state.moduleMeta[inv].theorems : 0,
-        invariantImportsOperations: Boolean(linked)
+        operationsModule: opsHub,
+        invariantModule: invHub,
+        operationsModules: ops,
+        invariantModules: inv,
+        operationsTheorems: sumTheorems(ops),
+        invariantTheorems: sumTheorems(inv),
+        linked: sideReaches(inv, ops) || sideReaches(ops, inv)
       });
     }
 
@@ -5024,9 +5117,15 @@
       return diff || compareText(a.base, b.base);
     });
 
-    for (var j = 0; j < pairs.length; j++) if (pairs[j].invariantImportsOperations) totals.linked += 1;
+    for (var j = 0; j < pairs.length; j++) if (pairs[j].linked) totals.linked += 1;
     totals.pairs = pairs.length;
+    return { pairs: pairs, totals: totals };
+  }
 
+  function buildPairs() {
+    var computed = computeProofPairs();
+    var pairs = computed.pairs;
+    var totals = computed.totals;
     state.theoremPairs = pairs;
     state.proofPairMap = Object.create(null);
     state.degreeMap = Object.create(null);
@@ -5039,8 +5138,8 @@
     updateMetric("leanModules", state.modules.length);
     updateMetric("importEdges", totals.importEdges);
     updateMetric("theorems", totals.theorems);
-    updateMetric("proofPairs", totals.pairs);
-    updateMetric("linkedPairs", totals.linked);
+    updateMetric("definitions", totals.definitions);
+    updateMetric("linkedPairs", formatCount(totals.linked) + " / " + formatCount(totals.pairs));
     updateMetric("generatedAt", formatGeneratedAt(state.generatedAt));
 
     /* Pre-warm assurance cache for all visible modules so the first render
@@ -5399,8 +5498,8 @@
         var derivedTheorems = normalizedSymbols.theorems.length || (normalizedSymbols.byKind.theorem || []).length + (normalizedSymbols.byKind.lemma || []).length;
         normalized[moduleName] = {
           layer: meta.layer || classifyLayer(moduleName),
-          kind: meta.kind || moduleKind(moduleName),
-          base: meta.base || moduleBase(moduleName),
+          kind: moduleKind(moduleName),
+          base: moduleBase(moduleName),
           theorems: explicitTheorems > 0 ? explicitTheorems : derivedTheorems,
           symbols: normalizedSymbols,
           symbolsLoaded: hasCompleteSymbolLines(normalizedSymbols)
@@ -6671,6 +6770,10 @@
       relatedProofModules: relatedProofModules,
       findNearestLinkedPath: findNearestLinkedPath,
       buildPairs: buildPairs,
+      computeProofPairs: computeProofPairs,
+      proofSide: proofSide,
+      findProofPair: findProofPair,
+      bridgeKindsAgree: bridgeKindsAgree,
       defaultModuleName: defaultModuleName,
       defaultModule: function () { return DEFAULT_MODULE; },
       moduleSubsystem: moduleSubsystem,
@@ -6765,6 +6868,11 @@
         if (patch.importsTo) state.importsTo = patch.importsTo;
         if (patch.externalImportsFrom) state.externalImportsFrom = patch.externalImportsFrom;
         if (patch.proofPairMap) state.proofPairMap = patch.proofPairMap;
+        if (patch.buildProofPairs) {
+          var computedPairs = computeProofPairs().pairs;
+          state.proofPairMap = Object.create(null);
+          for (var pp = 0; pp < computedPairs.length; pp++) state.proofPairMap[computedPairs[pp].base] = computedPairs[pp];
+        }
         if (patch.clearAssuranceCache) ASSURANCE_CACHE = Object.create(null);
         if (patch.clearDegreeMap) state.degreeMap = Object.create(null);
         if (patch.declarationLaneOpen) state.declarationLaneOpen = patch.declarationLaneOpen;

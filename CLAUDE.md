@@ -14,7 +14,7 @@ This repository is the static website for **seLe4n**, a formally verified microk
 
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.39.0`
+**Website version:** `0.39.1`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands
@@ -424,6 +424,12 @@ scope toggle. Production code is the subject in every scope.
   22.5rem sidebar (75rem left 738px). It is sticky there, and its list height
   is viewport-bound so the pinned sidebar fits a 720px-tall screen. Below
   90rem it stacks under the chart.
+- **A proof pair is two module trees** (`proofSide()`): the first
+  `Operations`/`Invariant` segment of a name decides its half, a pair needs
+  both halves, and it is linked when an import path joins them either way.
+  Hub files are import-only re-exports, so reading pairs off hub names alone
+  published "8 pairs, 1 linked" for five pairs, all linked. `kind`/`base` are
+  derived from the name and are not shipped in `moduleMeta`.
 - Imports the graph does not contain are labelled by what they are: `SeLe4n`
   is "in-repo · library root", `SeLe4n.Testing.*` is "in-repo · outside
   production scope", everything else "external dependency".
@@ -546,11 +552,20 @@ scope toggle. Production code is the subject in every scope.
   `BRIDGE_UNDIRECTED` is the one place that says so, and `drawFlowEdge()` omits
   `marker-end` for those relations. An arrow on a shared type asserts a call
   that does not happen.
-- `RUST_CRATE_STRATUM` is the one editorial fact in the model, four entries
-  restating what the crates' manifests say of themselves. It only ever decides
-  how a matched **function** is labelled, never whether a pair exists, and a
-  crate it does not name is "shared" — no direction rather than a guessed one.
-  Never grow it into a heuristic over crate descriptions.
+- `RUST_CRATE_STRATUM` is the one editorial fact in the model, five entries
+  restating what the crates' manifests say of themselves. It decides how a
+  matched **function** is labelled, and a crate it does not name is "shared" —
+  no direction rather than a guessed one. The one entry that decides
+  existence is `runtime` (`sele4n-lean-runtime`, "the runtime Lean-compiled C
+  links against"): it implements Lean's own primitives, so its names never
+  denote kernel declarations. Never grow it into a heuristic over crate
+  descriptions.
+- **Only declarations code runs with cross the boundary, and only like with
+  like.** `BRIDGE_LEAN_KINDS` leaves out theorems, lemmas, examples and
+  instances (a proof has no runtime presence: `fn cspace_mint` matched 26
+  lemmas), and `bridgeKindsAgree()` pairs a Rust type only with a Lean type
+  and a value only with a value, reading a `def`/`abbrev`/`opaque` by Lean's
+  case convention. `map-runtime.test.mjs` holds every bundled link to both.
 - Both readings index the same edge objects (`byLean` and `byRust` hold the
   same records), so the Lean view and the Rust view of one edge cannot drift
   apart. An edge **names** the declarations behind it rather than counting

@@ -700,3 +700,14 @@ test('validateMapDataObject rejects the derived indexes the bundle no longer shi
   assert.ok(errors.some((msg) => msg.includes('symbols.functions duplicates byKind')));
   assert.ok(errors.some((msg) => msg.includes('symbols.byKind.lemma is empty')));
 });
+
+test('validateMapDataObject rejects a shipped proof-pair reading of a module name', () => {
+  const withPairMeta = mapData({
+    modules: ['K.IPC.Invariant'],
+    moduleMap: { 'K.IPC.Invariant': 'K/IPC/Invariant.lean' },
+    moduleMeta: { 'K.IPC.Invariant': { kind: 'invariant', base: 'K.IPC', theorems: 0 } }
+  });
+  const errors = validateMapDataObject(withPairMeta);
+  assert.ok(errors.some((msg) => msg.includes('K.IPC.Invariant.kind is derived from the module name')));
+  assert.ok(errors.some((msg) => msg.includes('K.IPC.Invariant.base is derived from the module name')));
+});
