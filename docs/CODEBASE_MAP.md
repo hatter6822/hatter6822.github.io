@@ -1,6 +1,6 @@
 # Codebase Map: End-to-End Guide
 
-> Documentation baseline: website release **0.39.0**.
+> Documentation baseline: website release **0.39.1**.
 
 ## Purpose
 The map page provides a single operational and proof-aware architecture view of the `seLe4n` codebase. It combines:
@@ -34,9 +34,12 @@ scope's own default when it does not. The section heading's badge names the
 active scope (`production · Lean 4 + Rust`).
 
 The hero above it is one compact block: title, lead, the load status (naming the snapshot's commit), the snapshot
-timestamp and a one-line stats strip (`Lean modules`, `Theorems`,
-`Import edges`, `Ops/Inv pairs`, `Linked pairs`, `Rust crates`,
-`Rust modules`, `Boundary links`). Every count is grouped by the active locale
+timestamp and a one-line stats strip (`Lean modules`, `Definitions`,
+`Theorems`, `Import edges`, `Linked Ops/Inv pairs`, `Rust crates`,
+`Rust modules`, `Boundary links`). `Definitions` counts the declarations that
+define something code runs with (`DEFINITION_KINDS`: types, functions,
+instances, opaque constants), so it reads beside `Theorems` as code against
+proof. `Linked Ops/Inv pairs` reads `linked / pairs`; see *Proof pairs* below. Every count is grouped by the active locale
 (`formatCount()`), and every count label is a plural family resolved by
 `t(key, { count })`. The jump-link row is gone with the sections it pointed at,
 and so is the `Files` stat, whose subject was the inventory.
@@ -322,13 +325,48 @@ the snapshot's figure, the sidebar's stays inside the sidebar.
 
 ## Lean ↔ Rust boundary
 
+### Proof pairs
+
+A subsystem's half of an Operations/Invariant pair is a **module tree**, not
+one file (`proofSide()`): `SeLe4n.Kernel.IPC.Invariant` is an import-only hub
+over the modules under `SeLe4n.Kernel.IPC.Invariant.*`, and its theorems live
+in those. The first `Operations` or `Invariant` segment of a name decides
+which half it is in, so `…InformationFlow.Invariant.Operations` belongs to
+InformationFlow's invariant half. A pair needs both halves; a lone half
+(Architecture's and InformationFlow's invariants) is no pair. A pair is
+**linked** when an import path joins its halves in either direction — the
+invariant modules import the transitions, or the preservation proofs filed
+under Operations import the invariants. Its theorem counts are summed over
+both trees, and every module of a linked pair takes the `linked` assurance.
+
+Through 0.39.0 the map read pairs off the hub file names alone and asked
+whether one hub imported the other directly: every hub carried 0 theorems,
+lone halves and the nested InformationFlow name counted as pairs, and only
+Lifecycle's hubs imported each other — "8 Ops/Inv pairs, 1 linked" for a
+kernel with five pairs, all linked. The sync no longer ships `kind`/`base` in
+`moduleMeta` (it was the hub-only reading, and the runtime preferred it over
+its own); `validate-data.mjs` rejects them.
+
+### Matching
+
 `buildBridgeIndex()` matches the two halves declaration by declaration.
 `toBridgeKey()` normalises a name to snake case, so `ffiGicAcknowledge` and
 `ffi_gic_acknowledge` are one key, as are `ThreadId`/`thread_id` and
 `MAX_LABEL`/`maxLabel`. The Rust side contributes `pub` production items of a
 nameable kind (`impl` blocks and `mod` declarations are named after other
-things and never match); the Lean side contributes declarations, not scopes (a
-`namespace ThreadId` is not a second declaration of `ThreadId`).
+things and never match); the Lean side contributes declarations that define
+something code runs with — not scopes (a `namespace ThreadId` is not a second
+declaration of `ThreadId`) and not proofs: with theorems in the match,
+`fn cspace_mint` paired with 26 lemmas named after the operation and
+`struct Tcb` with `theorem tcb`. A type pairs only with a type and a value only
+with a value (`bridgeKindsAgree()`); Lean says which a `def`, `abbrev` or
+`opaque` is by Lean's naming convention (types UpperCamelCase, terms
+lowerCamelCase), which stopped `struct ObjId` matching the accessor
+`def objId`. `sele4n-lean-runtime` contributes nothing: it implements Lean's
+own primitives (`string::push` is `String.push`), reached through `lean_*` C
+symbols rather than a kernel declaration's name, and its `push`, `apply` and
+`mk` had paired with unrelated kernel definitions. At 0.37.198 these rules
+take the boundary from 262 links to 216.
 
 `bridgeRelation()` then reads the pair's meaning off the **Lean declaration's
 own kind**:

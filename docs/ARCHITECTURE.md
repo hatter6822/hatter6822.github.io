@@ -2366,3 +2366,26 @@ frozen-ops, radix-tree and service entries of `SITE_SUBSYSTEMS` are gone with
 the code they counted, the simulator follows the new scheduler (the head of the
 highest queue, unfunded heads parked, no deadlines), and the landing page's
 retired FrozenState, RadixTree, service-registry and EDF text is rewritten.
+
+## The code map's header counts what it says (0.39.1)
+
+The header read "8 Ops/Inv Pairs, 1 Linked Pair" for a kernel with five
+Operations/Invariant pairs, all linked. Pairs were read off hub file names
+(`X.Operations`, `X.Invariant`) and linked only when one hub imported the
+other directly, but upstream's hubs are import-only re-exports over module
+trees, so every hub carried 0 theorems, only Lifecycle's hubs imported each
+other, and lone halves (Architecture, InformationFlow) and a module nested
+inside a half (`InformationFlow.Invariant.Operations`) counted as pairs. A
+half is now the module tree under its first `Operations`/`Invariant` segment
+(`proofSide()`), a pair needs both halves, and it is linked when any import
+path joins them, either way. The two cards became one, `Linked Ops/Inv pairs`
+reading `5 / 5`, and the freed slot shows `Definitions` beside `Theorems`.
+The `linked=1` filter and the `linked` assurance follow the same model, so they
+now cover every module of a linked pair rather than two hub files.
+
+`Boundary Links` counted 262 name matches, 46 of them false: Rust functions
+matched Lean theorems named after the operation, types matched lowercase
+accessors, and the Lean runtime crate's `push`/`apply`/`mk` matched unrelated
+kernel definitions. Theorems no longer take part, a type pairs only with a
+type and a value with a value, and `sele4n-lean-runtime` contributes nothing
+(see `CODEBASE_MAP.md`, *Matching*). The figure is now 216.

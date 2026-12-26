@@ -1098,8 +1098,8 @@ test('assuranceForModule returns correct levels based on proof pair state', asyn
       { name: 'SeLe4n.Sched.Bare', path: 'SeLe4n/Sched/Bare.lean' }
     ],
     moduleMeta: {
-      'SeLe4n.IPC.Operations': { kind: 'operations', base: 'SeLe4n.IPC', theorems: 3 },
-      'SeLe4n.IPC.Invariant': { kind: 'invariant', base: 'SeLe4n.IPC', theorems: 2 },
+      'SeLe4n.IPC.Operations': { theorems: 3 },
+      'SeLe4n.IPC.Invariant': { theorems: 2 },
       'SeLe4n.Sched.Worker': { theorems: 4 },
       'SeLe4n.Sched.Bare': { theorems: 0 }
     },
@@ -1111,17 +1111,6 @@ test('assuranceForModule returns correct levels based on proof pair state', asyn
     }
   });
 
-  // Manually build proofPairMap as buildPairs would (buildPairs needs DOM)
-  const proofPairMap = {
-    'SeLe4n.IPC': {
-      base: 'SeLe4n.IPC',
-      operationsModule: 'SeLe4n.IPC.Operations',
-      invariantModule: 'SeLe4n.IPC.Invariant',
-      operationsTheorems: 3,
-      invariantTheorems: 2,
-      invariantImportsOperations: true
-    }
-  };
 
   hooks.applyTestState({
     modules: normalized.modules,
@@ -1129,7 +1118,7 @@ test('assuranceForModule returns correct levels based on proof pair state', asyn
     moduleMeta: normalized.moduleMeta,
     importsFrom: normalized.importsFrom,
     importsTo: normalized.importsTo,
-    proofPairMap: proofPairMap,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -1156,8 +1145,8 @@ test('assuranceForModule returns partial when invariant exists but does not impo
       { name: 'SeLe4n.Mem.Invariant', path: 'SeLe4n/Mem/Invariant.lean' }
     ],
     moduleMeta: {
-      'SeLe4n.Mem.Operations': { kind: 'operations', base: 'SeLe4n.Mem', theorems: 2 },
-      'SeLe4n.Mem.Invariant': { kind: 'invariant', base: 'SeLe4n.Mem', theorems: 1 }
+      'SeLe4n.Mem.Operations': { theorems: 2 },
+      'SeLe4n.Mem.Invariant': { theorems: 1 }
     },
     importsFrom: {
       'SeLe4n.Mem.Operations': [],
@@ -1165,16 +1154,6 @@ test('assuranceForModule returns partial when invariant exists but does not impo
     }
   });
 
-  const proofPairMap = {
-    'SeLe4n.Mem': {
-      base: 'SeLe4n.Mem',
-      operationsModule: 'SeLe4n.Mem.Operations',
-      invariantModule: 'SeLe4n.Mem.Invariant',
-      operationsTheorems: 2,
-      invariantTheorems: 1,
-      invariantImportsOperations: false
-    }
-  };
 
   hooks.applyTestState({
     modules: normalized.modules,
@@ -1182,7 +1161,7 @@ test('assuranceForModule returns partial when invariant exists but does not impo
     moduleMeta: normalized.moduleMeta,
     importsFrom: normalized.importsFrom,
     importsTo: normalized.importsTo,
-    proofPairMap: proofPairMap,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -1194,8 +1173,7 @@ test('assuranceForModule returns partial when invariant exists but does not impo
 test('relatedProofModules returns Operations/Invariant neighbors', async () => {
   const hooks = await loadMapTestHooks();
 
-  // moduleBase strips .Operations/.Invariant suffix, then relatedProofModules
-  // looks for base+".Operations" and base+".Invariant" in moduleMap
+  // relatedProofModules names the two hubs of the pair the module belongs to.
   const normalized = hooks.normalizeMapData({
     modules: [
       { name: 'SeLe4n.IPC.Operations', path: 'SeLe4n/IPC/Operations.lean' },
@@ -1208,17 +1186,14 @@ test('relatedProofModules returns Operations/Invariant neighbors', async () => {
     moduleMap: normalized.moduleMap,
     moduleMeta: normalized.moduleMeta,
     importsFrom: normalized.importsFrom,
-    importsTo: normalized.importsTo
+    importsTo: normalized.importsTo,
+    buildProofPairs: true
   });
 
-  // From Operations, moduleBase strips ".Operations" → base "SeLe4n.IPC"
-  // Then looks for SeLe4n.IPC.Operations (self, excluded) and SeLe4n.IPC.Invariant (found)
   const opsRelated = hooks.relatedProofModules('SeLe4n.IPC.Operations');
   assert.ok(!opsRelated.includes('SeLe4n.IPC.Operations'), 'should not include self');
   assert.ok(opsRelated.includes('SeLe4n.IPC.Invariant'), 'should include Invariant from Operations');
 
-  // From Invariant, moduleBase strips ".Invariant" → base "SeLe4n.IPC"
-  // Then looks for SeLe4n.IPC.Operations (found) and SeLe4n.IPC.Invariant (self, excluded)
   const invRelated = hooks.relatedProofModules('SeLe4n.IPC.Invariant');
   assert.ok(invRelated.includes('SeLe4n.IPC.Operations'), 'should include Operations from Invariant');
   assert.ok(!invRelated.includes('SeLe4n.IPC.Invariant'), 'should not include self from Invariant');
@@ -1259,8 +1234,8 @@ test('findNearestLinkedPath returns shortest path to linked proof module', async
     moduleMeta: {
       'SeLe4n.Core.Start': { theorems: 0 },
       'SeLe4n.Core.Middle': { theorems: 0 },
-      'SeLe4n.IPC.Operations': { kind: 'operations', base: 'SeLe4n.IPC', theorems: 2 },
-      'SeLe4n.IPC.Invariant': { kind: 'invariant', base: 'SeLe4n.IPC', theorems: 1 }
+      'SeLe4n.IPC.Operations': { theorems: 2 },
+      'SeLe4n.IPC.Invariant': { theorems: 1 }
     },
     importsFrom: {
       'SeLe4n.Core.Start': ['SeLe4n.Core.Middle'],
@@ -1270,17 +1245,6 @@ test('findNearestLinkedPath returns shortest path to linked proof module', async
     }
   });
 
-  // Manually set proofPairMap so assuranceForModule can detect "linked" level
-  const proofPairMap = {
-    'SeLe4n.IPC': {
-      base: 'SeLe4n.IPC',
-      operationsModule: 'SeLe4n.IPC.Operations',
-      invariantModule: 'SeLe4n.IPC.Invariant',
-      operationsTheorems: 2,
-      invariantTheorems: 1,
-      invariantImportsOperations: true
-    }
-  };
 
   hooks.applyTestState({
     modules: normalized.modules,
@@ -1288,7 +1252,7 @@ test('findNearestLinkedPath returns shortest path to linked proof module', async
     moduleMeta: normalized.moduleMeta,
     importsFrom: normalized.importsFrom,
     importsTo: normalized.importsTo,
-    proofPairMap: proofPairMap,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -1841,25 +1805,6 @@ test('normalizeDeclarationKind normalizes plurals and trims whitespace', async (
 test('assuranceForModule includes theoremDensity and descriptive detail text', async () => {
   const hooks = await loadMapTestHooks();
 
-  // Manually build proofPairMap (buildPairs needs DOM for updateMetric)
-  const proofPairMap = {
-    'X': {
-      base: 'X',
-      operationsModule: 'X.Operations',
-      invariantModule: 'X.Invariant',
-      operationsTheorems: 3,
-      invariantTheorems: 2,
-      invariantImportsOperations: true
-    },
-    'Y': {
-      base: 'Y',
-      operationsModule: 'Y.Operations',
-      invariantModule: 'Y.Invariant',
-      operationsTheorems: 0,
-      invariantTheorems: 0,
-      invariantImportsOperations: true
-    }
-  };
 
   hooks.applyTestState({
     modules: ['X.Operations', 'X.Invariant', 'Y.Operations', 'Y.Invariant', 'Z.Standalone'],
@@ -1871,10 +1816,10 @@ test('assuranceForModule includes theoremDensity and descriptive detail text', a
       'Z.Standalone': 'Z/Standalone.lean'
     },
     moduleMeta: {
-      'X.Operations': { kind: 'operations', base: 'X', theorems: 3 },
-      'X.Invariant': { kind: 'invariant', base: 'X', theorems: 2 },
-      'Y.Operations': { kind: 'operations', base: 'Y', theorems: 0 },
-      'Y.Invariant': { kind: 'invariant', base: 'Y', theorems: 0 },
+      'X.Operations': { theorems: 3 },
+      'X.Invariant': { theorems: 2 },
+      'Y.Operations': { theorems: 0 },
+      'Y.Invariant': { theorems: 0 },
       'Z.Standalone': { theorems: 4 }
     },
     importsFrom: {
@@ -1891,7 +1836,7 @@ test('assuranceForModule includes theoremDensity and descriptive detail text', a
       'Y.Invariant': [],
       'Z.Standalone': []
     },
-    proofPairMap: proofPairMap,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -1957,8 +1902,8 @@ test('assuranceForModule computes pair-wide coverage for linked modules', async 
       }
     ],
     moduleMeta: {
-      'SeLe4n.Net.Operations': { kind: 'operations', base: 'SeLe4n.Net', theorems: 3 },
-      'SeLe4n.Net.Invariant': { kind: 'invariant', base: 'SeLe4n.Net', theorems: 2 }
+      'SeLe4n.Net.Operations': { theorems: 3 },
+      'SeLe4n.Net.Invariant': { theorems: 2 }
     },
     importsFrom: {
       'SeLe4n.Net.Invariant': ['SeLe4n.Net.Operations'],
@@ -1966,16 +1911,6 @@ test('assuranceForModule computes pair-wide coverage for linked modules', async 
     }
   });
 
-  const proofPairMap = {
-    'SeLe4n.Net': {
-      base: 'SeLe4n.Net',
-      operationsModule: 'SeLe4n.Net.Operations',
-      invariantModule: 'SeLe4n.Net.Invariant',
-      operationsTheorems: 3,
-      invariantTheorems: 2,
-      invariantImportsOperations: true
-    }
-  };
 
   hooks.applyTestState({
     modules: normalized.modules,
@@ -1983,7 +1918,7 @@ test('assuranceForModule computes pair-wide coverage for linked modules', async 
     moduleMeta: normalized.moduleMeta,
     importsFrom: normalized.importsFrom,
     importsTo: normalized.importsTo,
-    proofPairMap: proofPairMap,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -2006,8 +1941,8 @@ test('assuranceForModule uses scaffolded label for linked pairs with zero theore
       { name: 'SeLe4n.Fs.Invariant', path: 'SeLe4n/Fs/Invariant.lean' }
     ],
     moduleMeta: {
-      'SeLe4n.Fs.Operations': { kind: 'operations', base: 'SeLe4n.Fs', theorems: 0 },
-      'SeLe4n.Fs.Invariant': { kind: 'invariant', base: 'SeLe4n.Fs', theorems: 0 }
+      'SeLe4n.Fs.Operations': { theorems: 0 },
+      'SeLe4n.Fs.Invariant': { theorems: 0 }
     },
     importsFrom: {
       'SeLe4n.Fs.Invariant': ['SeLe4n.Fs.Operations'],
@@ -2015,16 +1950,6 @@ test('assuranceForModule uses scaffolded label for linked pairs with zero theore
     }
   });
 
-  const proofPairMap = {
-    'SeLe4n.Fs': {
-      base: 'SeLe4n.Fs',
-      operationsModule: 'SeLe4n.Fs.Operations',
-      invariantModule: 'SeLe4n.Fs.Invariant',
-      operationsTheorems: 0,
-      invariantTheorems: 0,
-      invariantImportsOperations: true
-    }
-  };
 
   hooks.applyTestState({
     modules: normalized.modules,
@@ -2032,7 +1957,7 @@ test('assuranceForModule uses scaffolded label for linked pairs with zero theore
     moduleMeta: normalized.moduleMeta,
     importsFrom: normalized.importsFrom,
     importsTo: normalized.importsTo,
-    proofPairMap: proofPairMap,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -2044,7 +1969,7 @@ test('assuranceForModule uses scaffolded label for linked pairs with zero theore
   assert.ok(result.detail.includes('convention'), 'detail should clarify convention is met but no proofs');
 });
 
-test('assuranceForModule distinguishes disconnected from incomplete partial pairs', async () => {
+test('assuranceForModule calls a pair with no import path disconnected and a lone half no pair', async () => {
   const hooks = await loadMapTestHooks();
 
   // Case 1: Both modules exist but Invariant doesn't import Operations (disconnected)
@@ -2054,8 +1979,8 @@ test('assuranceForModule distinguishes disconnected from incomplete partial pair
       { name: 'A.Invariant', path: 'A/Invariant.lean' }
     ],
     moduleMeta: {
-      'A.Operations': { kind: 'operations', base: 'A', theorems: 2 },
-      'A.Invariant': { kind: 'invariant', base: 'A', theorems: 1 }
+      'A.Operations': { theorems: 2 },
+      'A.Invariant': { theorems: 1 }
     },
     importsFrom: {
       'A.Operations': [],
@@ -2069,16 +1994,7 @@ test('assuranceForModule distinguishes disconnected from incomplete partial pair
     moduleMeta: norm1.moduleMeta,
     importsFrom: norm1.importsFrom,
     importsTo: norm1.importsTo,
-    proofPairMap: {
-      'A': {
-        base: 'A',
-        operationsModule: 'A.Operations',
-        invariantModule: 'A.Invariant',
-        operationsTheorems: 2,
-        invariantTheorems: 1,
-        invariantImportsOperations: false
-      }
-    },
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
@@ -2086,28 +2002,27 @@ test('assuranceForModule distinguishes disconnected from incomplete partial pair
   const disconnected = hooks.assuranceForModule('A.Operations');
   assert.equal(disconnected.level, 'partial');
   assert.equal(disconnected.strength, 'disconnected', 'both modules present but no import link should be disconnected');
-  assert.ok(disconnected.detail.includes('does not import'), 'detail should explain missing import');
+  assert.ok(disconnected.detail.includes('no import path'), 'detail should explain the missing import path');
 
-  // Case 2: Only Operations exists, Invariant is absent (incomplete)
+  // Case 2: Only Operations exists. A lone half is no pair, so the module is
+  // judged on its own theorems rather than called a partial pair.
+  const norm2 = hooks.normalizeMapData({
+    modules: [{ name: 'B.Operations', path: 'B/Operations.lean' }],
+    moduleMeta: { 'B.Operations': { theorems: 2 } },
+    importsFrom: { 'B.Operations': [] }
+  });
   hooks.applyTestState({
-    proofPairMap: {
-      'A': {
-        base: 'A',
-        operationsModule: 'A.Operations',
-        invariantModule: '',
-        operationsTheorems: 2,
-        invariantTheorems: 0,
-        invariantImportsOperations: false
-      }
-    },
+    modules: norm2.modules,
+    moduleMap: norm2.moduleMap,
+    moduleMeta: norm2.moduleMeta,
+    importsFrom: norm2.importsFrom,
+    importsTo: norm2.importsTo,
+    buildProofPairs: true,
     clearAssuranceCache: true,
     clearDegreeMap: true
   });
-
-  const incomplete = hooks.assuranceForModule('A.Operations');
-  assert.equal(incomplete.level, 'partial');
-  assert.equal(incomplete.strength, 'incomplete', 'missing Invariant module should be incomplete');
-  assert.ok(incomplete.detail.includes('absent'), 'detail should explain missing module');
+  assert.equal(hooks.findProofPair('B.Operations'), null, 'a lone Operations half is not a pair');
+  assert.equal(hooks.assuranceForModule('B.Operations').level, 'local');
 });
 
 test('assuranceForModule local strength requires multiple theorems for well-covered', async () => {
@@ -3389,4 +3304,101 @@ test('the declaration view says the call graph is loading or missing instead of 
   assert.match(mapSource, /callGraphStatus === "loading" \|\| state\.callGraphStatus === "idle"\) \{\s*hintMsg = t\("map\.callgraph_loading"\)/);
   assert.match(mapSource, /callGraphStatus === "failed"\) \{\s*hintMsg = t\("map\.callgraph_failed"\)/);
   assert.match(mapSource, /if \(state\.selectedDeclaration\) fetchCallGraph\(\)/, 'a decl= deep link starts the download at boot');
+});
+
+/* A subsystem's half of an Operations/Invariant pair is a tree: the hub file
+   is often import-only and the theorems live under it. */
+test('a proof pair is two module trees, linked by any import path between them', async () => {
+  const hooks = await loadMapTestHooks();
+  const names = [
+    'K.IPC.Operations', 'K.IPC.Operations.Send',
+    'K.IPC.Invariant', 'K.IPC.Invariant.Defs', 'K.IPC.Invariant.Operations',
+    'K.Sched.Operations', 'K.Sched.Operations.Preservation', 'K.Sched.Invariant',
+    'K.Arch.Invariant',
+    'K.IPC'
+  ];
+  const theorems = { 'K.IPC.Operations.Send': 4, 'K.IPC.Invariant.Defs': 6, 'K.IPC.Invariant.Operations': 1, 'K.Sched.Operations.Preservation': 3, 'K.Arch.Invariant': 9 };
+  const normalized = hooks.normalizeMapData({
+    modules: names.map((name) => ({ name, path: name.replace(/\./g, '/') + '.lean' })),
+    moduleMeta: Object.fromEntries(names.map((name) => [name, { theorems: theorems[name] || 0 }])),
+    importsFrom: {
+      // The hubs only re-export; the invariant tree reaches the transitions
+      // two hops down, never hub to hub.
+      'K.IPC.Operations': ['K.IPC.Operations.Send'],
+      'K.IPC.Invariant': ['K.IPC.Invariant.Defs', 'K.IPC.Invariant.Operations'],
+      'K.IPC.Invariant.Defs': ['K.IPC.Operations.Send'],
+      // Preservation proofs filed under Operations import the invariant.
+      'K.Sched.Operations': ['K.Sched.Operations.Preservation'],
+      'K.Sched.Operations.Preservation': ['K.Sched.Invariant']
+    }
+  });
+  hooks.applyTestState({
+    modules: normalized.modules, moduleMap: normalized.moduleMap, moduleMeta: normalized.moduleMeta,
+    importsFrom: normalized.importsFrom, importsTo: normalized.importsTo, buildProofPairs: true,
+    clearAssuranceCache: true, clearDegreeMap: true
+  });
+
+  assert.deepEqual({ ...hooks.proofSide('K.IPC.Invariant.Operations') }, { base: 'K.IPC', kind: 'invariant' },
+    'the first Operations/Invariant segment decides, so a nested name stays in its half');
+  assert.equal(hooks.proofSide('K.IPC'), null, 'the subsystem root is neither half');
+
+  const { pairs, totals } = hooks.computeProofPairs();
+  assert.deepEqual([...pairs.map((pair) => pair.base)].sort(), ['K.IPC', 'K.Sched'], 'a lone Invariant half is no pair');
+  assert.equal(totals.pairs, 2);
+  assert.equal(totals.linked, 2, 'both pairs are joined, one each way');
+  const ipc = pairs.find((pair) => pair.base === 'K.IPC');
+  assert.equal(ipc.operationsTheorems, 4, 'theorems are summed over the whole Operations tree');
+  assert.equal(ipc.invariantTheorems, 7, 'and over the whole Invariant tree');
+  assert.equal(ipc.operationsModule, 'K.IPC.Operations');
+  assert.equal(ipc.invariantModule, 'K.IPC.Invariant');
+
+  assert.equal(hooks.findProofPair('K.IPC'), null, 'sharing the base name is not membership');
+  assert.equal(hooks.findProofPair('K.IPC.Invariant.Defs').base, 'K.IPC', 'every module of a half belongs to the pair');
+  assert.deepEqual(Array.from(hooks.relatedProofModules('K.IPC.Invariant.Defs')), ['K.IPC.Operations', 'K.IPC.Invariant'],
+    'a member module shows both hubs as its proof-pair context');
+  assert.equal(hooks.assuranceForModule('K.IPC.Invariant.Defs').level, 'linked');
+});
+
+test('the bundled kernel has five proof pairs, every one linked', async () => {
+  const { hooks } = await loadBundledState();
+  hooks.applyTestState({ buildProofPairs: true, clearAssuranceCache: true });
+  const { pairs, totals } = hooks.computeProofPairs();
+  for (const pair of pairs) {
+    assert.ok(pair.operationsModules.length && pair.invariantModules.length, `${pair.base} has both halves`);
+    assert.ok(!/\.(Operations|Invariant)$/.test(pair.base), `${pair.base} is a subsystem, not a half filed inside another`);
+  }
+  assert.ok(totals.pairs >= 5, `expected the kernel's Operations/Invariant subsystems, got ${pairs.map((pair) => pair.base)}`);
+  assert.equal(totals.linked, totals.pairs, `unlinked: ${pairs.filter((pair) => !pair.linked).map((pair) => pair.base)}`);
+  assert.ok(pairs.every((pair) => pair.operationsTheorems + pair.invariantTheorems > 100),
+    'each pair carries its tree\'s theorems, not a hub file\'s zero');
+});
+
+test('a type pairs with a type and a value with a value across the boundary', async () => {
+  const hooks = await loadMapTestHooks();
+  assert.equal(hooks.bridgeKindsAgree('struct', 'structure', 'ObjId'), true);
+  assert.equal(hooks.bridgeKindsAgree('struct', 'def', 'objId'), false, 'a field accessor is not the type');
+  assert.equal(hooks.bridgeKindsAgree('enum', 'def', 'syscall'), false);
+  assert.equal(hooks.bridgeKindsAgree('type', 'abbrev', 'CSpaceMoveArgs'), true, 'an UpperCamelCase abbrev is a type');
+  assert.equal(hooks.bridgeKindsAgree('fn', 'structure', 'InFlightContext'), false);
+  assert.equal(hooks.bridgeKindsAgree('fn', 'opaque', 'ffiGicEoi'), true);
+  assert.equal(hooks.bridgeKindsAgree('const', 'def', 'maxLabel'), true);
+});
+
+test('no boundary link names a proof, a runtime primitive or a mismatched kind', async () => {
+  const { hooks } = await loadBundledState();
+  const index = hooks.bridgeIndex();
+  let counted = 0;
+  for (const [rustNode, edges] of Object.entries(index.byRust)) {
+    for (const edge of edges) {
+      for (const link of edge.links) {
+        counted += 1;
+        assert.ok(!['theorem', 'lemma', 'example', 'instance'].includes(link.leanKind),
+          `${rustNode} ${link.rustName} pairs with ${link.leanKind} ${link.leanName}, which has no runtime presence`);
+        assert.ok(hooks.bridgeKindsAgree(link.rustKind, link.leanKind, link.leanName),
+          `${link.rustKind} ${link.rustName} pairs with ${link.leanKind} ${link.leanName}`);
+      }
+      assert.ok(!rustNode.startsWith('sele4n-lean-runtime'), `${rustNode} implements Lean's runtime, not a kernel declaration`);
+    }
+  }
+  assert.equal(counted, index.links, 'the header figure counts exactly the links the chart draws');
 });
