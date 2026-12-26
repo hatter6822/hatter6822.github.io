@@ -14,12 +14,12 @@
         {
           "name": "syscallInvokeTyped_requires_right",
           "module": "SeLe4n.Kernel.API",
-          "line": 2279
+          "line": 2278
         },
         {
           "name": "syscallRequiredRight",
           "module": "SeLe4n.Kernel.API",
-          "line": 1464
+          "line": 1463
         }
       ],
       "invariants": []
@@ -73,12 +73,12 @@
         {
           "name": "composedNonInterference_step",
           "module": "SeLe4n.Kernel.InformationFlow.Invariant.Composition",
-          "line": 466
+          "line": 460
         },
         {
           "name": "composedNonInterference_trace",
           "module": "SeLe4n.Kernel.InformationFlow.Invariant.Composition",
-          "line": 509
+          "line": 503
         },
         {
           "name": "crossCoreNonInterference",
@@ -158,7 +158,7 @@
         {
           "name": "syscallEntryChecked_preserves_proofLayerInvariantBundle",
           "module": "SeLe4n.Kernel.API",
-          "line": 11306
+          "line": 11305
         },
         {
           "name": "proofLayerInvariantBundle",
@@ -241,59 +241,39 @@
         }
       ],
       "invariants": [
-        "notificationWaiters",
+        "waitRings",
         "cdtLinksAgree"
       ]
     }
   ],
   "invariantCatalog": [
     {
-      "id": "dualQueue",
-      "label": "Endpoint queues well-formed",
+      "id": "waitRings",
+      "label": "Wait rings consistent",
       "subsystem": "ipc",
-      "meaning": "Every endpoint's send and receive queues are well-formed intrusive lists whose members are blocked on that endpoint.",
+      "meaning": "Every endpoint and notification holds its waiters on one ring through the threads, by priority and first come within a priority: exactly the threads blocked on it, an endpoint's on one side only, and no thread on two rings.",
       "predicate": {
-        "name": "dualQueueSystemInvariant",
+        "name": "waitRingsConsistent",
         "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 699
+        "line": 618
       },
       "preservedBy": [
         {
-          "name": "dispatchSyscallChecked_preserves_ipcInvariantFull",
-          "module": "SeLe4n.Kernel.IPC.Invariant.DispatchPayoff",
+          "name": "endpointSendDualOnCore_preserves_waitRingsConsistent",
+          "module": "SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation",
           "subject": {
-            "name": "dispatchSyscallChecked",
-            "module": "SeLe4n.Kernel.API",
-            "line": 9839
+            "name": "endpointSendDualOnCore",
+            "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointSend",
+            "line": 64
           },
           "covers": [
-            "syscall"
+            "send"
           ],
-          "within": [
-            {
-              "name": "ipcInvariantFull",
-              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5894
-            }
-          ],
-          "line": 1542
+          "line": 968
         },
         {
-          "name": "endpointCallOnCore_preserves_dualQueueSystemInvariant",
-          "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant",
-          "subject": {
-            "name": "endpointCallOnCore",
-            "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointCall",
-            "line": 384
-          },
-          "covers": [
-            "call"
-          ],
-          "line": 938
-        },
-        {
-          "name": "endpointReceiveDualOnCore_preserves_dualQueueSystemInvariant",
-          "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant",
+          "name": "endpointReceiveDualOnCore_preserves_waitRingsConsistent",
+          "module": "SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation",
           "subject": {
             "name": "endpointReceiveDualOnCore",
             "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
@@ -302,152 +282,55 @@
           "covers": [
             "receive"
           ],
-          "line": 1054
+          "line": 981
         },
         {
-          "name": "handleRescheduleSgiOnCore_preserves_ipcInvariantFull",
-          "module": "SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation",
-          "subject": {
-            "name": "handleRescheduleSgiOnCore",
-            "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-            "line": 2301
-          },
-          "covers": [
-            "schedule"
-          ],
-          "within": [
-            {
-              "name": "ipcInvariantFull",
-              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5894
-            }
-          ],
-          "line": 2189
-        }
-      ],
-      "runtimeCheck": {
-        "name": "endpointDualQueueWellFormedB",
-        "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 72
-      }
-    },
-    {
-      "id": "queueNoDup",
-      "label": "No thread queued twice",
-      "subsystem": "ipc",
-      "meaning": "No thread appears twice in an endpoint queue.",
-      "predicate": {
-        "name": "endpointQueueNoDup",
-        "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 2440
-      },
-      "preservedBy": [
-        {
-          "name": "dispatchSyscallChecked_preserves_ipcInvariantFull",
-          "module": "SeLe4n.Kernel.IPC.Invariant.DispatchPayoff",
-          "subject": {
-            "name": "dispatchSyscallChecked",
-            "module": "SeLe4n.Kernel.API",
-            "line": 9839
-          },
-          "covers": [
-            "syscall"
-          ],
-          "within": [
-            {
-              "name": "ipcInvariantFull",
-              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5894
-            }
-          ],
-          "line": 1542
-        },
-        {
-          "name": "endpointCallOnCore_preserves_endpointQueueNoDup",
-          "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant",
+          "name": "endpointCallOnCore_preserves_waitRingsConsistent",
+          "module": "SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation",
           "subject": {
             "name": "endpointCallOnCore",
             "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointCall",
-            "line": 384
+            "line": 364
           },
           "covers": [
             "call"
           ],
-          "line": 1287
+          "line": 1009
         },
         {
-          "name": "handleRescheduleSgiOnCore_preserves_ipcInvariantFull",
-          "module": "SeLe4n.Kernel.IPC.Invariant.DispatchArmPreservation",
+          "name": "endpointReplyOnCore_preserves_waitRingsConsistent",
+          "module": "SeLe4n.Kernel.IPC.Invariant.EndpointRingPreservation",
           "subject": {
-            "name": "handleRescheduleSgiOnCore",
-            "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-            "line": 2301
+            "name": "endpointReplyOnCore",
+            "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
+            "line": 121
           },
           "covers": [
-            "schedule"
+            "reply"
           ],
-          "within": [
-            {
-              "name": "ipcInvariantFull",
-              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5894
-            }
-          ],
-          "line": 2189
-        }
-      ]
-    },
-    {
-      "id": "blockedNotRunnable",
-      "label": "Blocked threads are not runnable",
-      "subsystem": "ipc",
-      "meaning": "A thread blocked on send, receive, reply or a notification is never in a run queue.",
-      "predicate": {
-        "name": "ipcSchedulerContractPredicates",
-        "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 1199
-      },
-      "preservedBy": [
+          "line": 1124
+        },
         {
-          "name": "endpointCall_preserves_ipcSchedulerContractPredicates",
-          "module": "SeLe4n.Kernel.IPC.Invariant.CallReplyRecv.Call",
-          "subject": {
-            "name": "endpointCall",
-            "module": "SeLe4n.Kernel.IPC.DualQueue.Transport",
-            "line": 2691
-          },
-          "covers": [],
-          "line": 389
-        }
-      ],
-      "scope": "At this revision the theorem that names this predicate is about endpointCall, the single-core reference operation, which the dispatched per-core path does not run. For the operations a step here runs, the page shows what its own check finds on every state; it cites no proof.",
-      "runtimeCheck": {
-        "name": "blockedOnReceiveNotRunnableChecks",
-        "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 563
-      }
-    },
-    {
-      "id": "notificationWaiters",
-      "label": "Notification waiters consistent",
-      "subsystem": "ipc",
-      "meaning": "A notification's waiter list holds exactly the threads blocked on it.",
-      "predicate": {
-        "name": "notificationWaiterConsistent",
-        "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 1419
-      },
-      "preservedBy": [
-        {
-          "name": "notificationSignal_preserves_notificationWaiterConsistent",
+          "name": "notificationSignal_preserves_waitRingsConsistent",
           "module": "SeLe4n.Kernel.IPC.Invariant.NotificationPreservation.Wait",
           "subject": {
             "name": "notificationSignal",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 10903
+            "line": 10904
           },
           "covers": [],
-          "line": 385
+          "line": 358
+        },
+        {
+          "name": "notificationWait_preserves_waitRingsConsistent",
+          "module": "SeLe4n.Kernel.IPC.Invariant.NotificationPreservation.Wait",
+          "subject": {
+            "name": "notificationWait",
+            "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
+            "line": 11119
+          },
+          "covers": [],
+          "line": 441
         },
         {
           "name": "declassifyObjectFromCore_preserves_proofLayerInvariantBundle",
@@ -470,11 +353,89 @@
           "line": 740
         }
       ],
-      "scope": "The theorem that names this predicate for a signal is about notificationSignal, the single-core reference operation. The per-core signal and wait the kernel dispatches carry no theorem of their own for it at this revision.",
+      "scope": "The theorems that name this predicate for a signal and a wait are about notificationSignal and notificationWait, the single-core reference operations. The per-core signal and wait the kernel dispatches carry no theorem of their own for it at this revision.",
       "runtimeCheck": {
-        "name": "notificationWaiterConsistentChecks",
+        "name": "waitRingsConsistentChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 497
+        "line": 365
+      }
+    },
+    {
+      "id": "blockedNotRunnable",
+      "label": "Blocked threads are not runnable",
+      "subsystem": "ipc",
+      "meaning": "A thread blocked on send, receive, reply or a notification is never in a run queue.",
+      "predicate": {
+        "name": "ipcSchedulerContractPredicates",
+        "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
+        "line": 418
+      },
+      "preservedBy": [
+        {
+          "name": "endpointCall_preserves_ipcSchedulerContractPredicates",
+          "module": "SeLe4n.Kernel.IPC.Invariant.CallReplyRecv.Call",
+          "subject": {
+            "name": "endpointCall",
+            "module": "SeLe4n.Kernel.IPC.DualQueue.Transport",
+            "line": 699
+          },
+          "covers": [],
+          "line": 389
+        }
+      ],
+      "scope": "At this revision the theorem that names this predicate is about endpointCall, the single-core reference operation, which the dispatched per-core path does not run. For the operations a step here runs, the page shows what its own check finds on every state; it cites no proof.",
+      "runtimeCheck": {
+        "name": "blockedOnReceiveNotRunnableChecks",
+        "module": "SeLe4n.Testing.InvariantChecks",
+        "line": 430
+      }
+    },
+    {
+      "id": "notificationQueue",
+      "label": "Notification waits or signals",
+      "subsystem": "ipc",
+      "meaning": "A notification has waiters or a pending badge, never both: a signal with a waiter wakes it rather than leaving a badge behind.",
+      "predicate": {
+        "name": "notificationQueueWellFormed",
+        "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
+        "line": 40
+      },
+      "preservedBy": [
+        {
+          "name": "dispatchSyscallChecked_preserves_ipcInvariantFull",
+          "module": "SeLe4n.Kernel.IPC.Invariant.DispatchPayoff",
+          "subject": {
+            "name": "dispatchSyscallChecked",
+            "module": "SeLe4n.Kernel.API",
+            "line": 9838
+          },
+          "covers": [
+            "syscall"
+          ],
+          "within": [
+            {
+              "name": "ipcInvariantFull",
+              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
+              "line": 4913
+            },
+            {
+              "name": "ipcInvariant",
+              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
+              "line": 53
+            },
+            {
+              "name": "notificationInvariant",
+              "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
+              "line": 46
+            }
+          ],
+          "line": 1532
+        }
+      ],
+      "runtimeCheck": {
+        "name": "notificationQueueWellFormedB",
+        "module": "SeLe4n.Testing.InvariantChecks",
+        "line": 23
       }
     },
     {
@@ -485,7 +446,7 @@
       "predicate": {
         "name": "replyCallerLinkageReciprocal",
         "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 1599
+        "line": 993
       },
       "preservedBy": [
         {
@@ -494,7 +455,7 @@
           "subject": {
             "name": "dispatchSyscallChecked",
             "module": "SeLe4n.Kernel.API",
-            "line": 9839
+            "line": 9838
           },
           "covers": [
             "syscall"
@@ -503,15 +464,15 @@
             {
               "name": "ipcInvariantFull",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5894
+              "line": 4913
             },
             {
               "name": "replyCallerLinkage",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 1638
+              "line": 1032
             }
           ],
-          "line": 1542
+          "line": 1532
         },
         {
           "name": "endpointCallOnCore_preserves_replyCallerLinkageReciprocal",
@@ -519,12 +480,12 @@
           "subject": {
             "name": "endpointCallOnCore",
             "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointCall",
-            "line": 384
+            "line": 364
           },
           "covers": [
             "call"
           ],
-          "line": 599
+          "line": 598
         },
         {
           "name": "replyDelivery_preserves_replyCallerLinkageReciprocal",
@@ -532,12 +493,12 @@
           "subject": {
             "name": "removeCallerReplyFrame",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 7145
+            "line": 7155
           },
           "covers": [
             "reply"
           ],
-          "line": 22627
+          "line": 12744
         }
       ]
     },
@@ -569,7 +530,7 @@
       "runtimeCheck": {
         "name": "schedulerRunQueueUniqueB",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 86
+        "line": 34
       }
     },
     {
@@ -607,13 +568,13 @@
           "covers": [
             "schedule"
           ],
-          "line": 1145
+          "line": 1140
         }
       ],
       "runtimeCheck": {
         "name": "schedulerQueueCurrentConsistentB",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 81
+        "line": 29
       }
     },
     {
@@ -651,13 +612,13 @@
           "covers": [
             "schedule"
           ],
-          "line": 1122
+          "line": 1117
         }
       ],
       "runtimeCheck": {
         "name": "currentThreadValidB",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 89
+        "line": 37
       }
     },
     {
@@ -810,7 +771,7 @@
           "subject": {
             "name": "untypedRetypeFromCap",
             "module": "SeLe4n.Kernel.API",
-            "line": 4154
+            "line": 4153
           },
           "covers": [
             "untypedRetype"
@@ -822,7 +783,7 @@
               "line": 510
             }
           ],
-          "line": 4694
+          "line": 4693
         },
         {
           "name": "endpointCallCrossCoreDispatch_preserves_capabilityInvariantBundle",
@@ -848,7 +809,7 @@
       "runtimeCheck": {
         "name": "cdtLinksConsistentCheck",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 705
+        "line": 568
       }
     },
     {
@@ -977,7 +938,7 @@
       "runtimeCheck": {
         "name": "untypedFreeIndexChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 768
+        "line": 631
       },
       "scope": "The theorem is about UntypedStage, the untyped stage of one carve: through a slot with a derivation child the carve starts at the capability's free index, through a childless one it starts at 0 over a region that records no child, which is how a retype resets the region. The retype window the kernel dispatches runs its carves one after another (RetypeWindowSteps), but no theorem at this revision states that the window preserves untypedMemoryInvariant."
     },
@@ -1121,7 +1082,7 @@
       "runtimeCheck": {
         "name": "vspaceAsidUniquenessChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 405
+        "line": 252
       }
     },
     {
@@ -1263,7 +1224,7 @@
       "runtimeCheck": {
         "name": "releaseNoRefillStrandedChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 277
+        "line": 124
       }
     }
   ],
@@ -1438,12 +1399,12 @@
             {
               "name": "dispatchSyscallChecked",
               "module": "SeLe4n.Kernel.API",
-              "line": 9839
+              "line": 9838
             },
             {
               "name": "dispatchWithCapChecked",
               "module": "SeLe4n.Kernel.API",
-              "line": 7739
+              "line": 7738
             }
           ],
           "kind": "syscall",
@@ -1471,7 +1432,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -1501,7 +1462,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -1511,7 +1472,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -1531,7 +1492,7 @@
               "ref": {
                 "name": "endpointReceiveDualWithCapsOnCore",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
-                "line": 1190
+                "line": 1191
               },
               "result": "pass"
             }
@@ -1630,7 +1591,7 @@
             {
               "name": "dispatchSyscallChecked",
               "module": "SeLe4n.Kernel.API",
-              "line": 9839
+              "line": 9838
             },
             {
               "name": "endpointCallCrossCoreDispatchChecked",
@@ -1673,7 +1634,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -1703,7 +1664,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -1713,7 +1674,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -1900,7 +1861,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -1930,7 +1891,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -1940,7 +1901,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -2046,7 +2007,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -2076,7 +2037,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -2086,7 +2047,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -2106,7 +2067,7 @@
               "ref": {
                 "name": "endpointReceiveDualWithCapsOnCore",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
-                "line": 1190
+                "line": 1191
               },
               "result": "pass"
             }
@@ -2321,12 +2282,12 @@
             {
               "name": "syscallInvokeTyped",
               "module": "SeLe4n.Kernel.API",
-              "line": 1716
+              "line": 1715
             },
             {
               "name": "syscallMissingRightError",
               "module": "SeLe4n.Kernel.API",
-              "line": 1677
+              "line": 1676
             }
           ],
           "kind": "syscall",
@@ -2359,7 +2320,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -2389,7 +2350,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -2399,7 +2360,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "fail",
               "error": "invalidCapability"
@@ -2420,7 +2381,7 @@
               "ref": {
                 "name": "endpointSendCrossCoreDispatchChecked",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointSend",
-                "line": 611
+                "line": 489
               },
               "result": "skip"
             }
@@ -2483,7 +2444,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -2514,7 +2475,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "skip"
             },
@@ -2524,7 +2485,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "skip"
             },
@@ -2574,7 +2535,7 @@
             {
               "name": "syscallInvokeTyped",
               "module": "SeLe4n.Kernel.API",
-              "line": 1716
+              "line": 1715
             }
           ],
           "kind": "syscall",
@@ -2601,7 +2562,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -2631,7 +2592,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "fail",
               "error": "invalidCapability"
@@ -2642,7 +2603,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "skip"
             },
@@ -2662,7 +2623,7 @@
               "ref": {
                 "name": "endpointReceiveDualWithCapsOnCore",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
-                "line": 1190
+                "line": 1191
               },
               "result": "skip"
             }
@@ -2708,7 +2669,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -2738,7 +2699,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -2748,7 +2709,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -2768,7 +2729,7 @@
               "ref": {
                 "name": "endpointReceiveDualWithCapsOnCore",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
-                "line": 1190
+                "line": 1191
               },
               "result": "pass"
             }
@@ -3044,7 +3005,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -3074,7 +3035,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -3084,7 +3045,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -3184,7 +3145,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -3214,7 +3175,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -3224,7 +3185,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -3304,7 +3265,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -3334,7 +3295,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -3344,7 +3305,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -3403,7 +3364,7 @@
             {
               "name": "dispatchYield",
               "module": "SeLe4n.Kernel.API",
-              "line": 8222
+              "line": 8221
             },
             {
               "name": "sliceExpireOnCore",
@@ -3438,7 +3399,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -3521,7 +3482,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -3551,7 +3512,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -3561,7 +3522,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -3654,7 +3615,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -3684,7 +3645,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -3694,7 +3655,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -4029,7 +3990,7 @@
             {
               "name": "dispatchYield",
               "module": "SeLe4n.Kernel.API",
-              "line": 8222
+              "line": 8221
             }
           ],
           "kind": "syscall",
@@ -4054,7 +4015,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -5420,7 +5381,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -5450,7 +5411,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -5460,7 +5421,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -5613,7 +5574,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -5643,7 +5604,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -5653,7 +5614,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -5783,7 +5744,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -5813,7 +5774,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -5823,7 +5784,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -5924,7 +5885,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -5954,7 +5915,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -5964,7 +5925,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -6111,7 +6072,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -6141,7 +6102,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -6151,7 +6112,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -6260,7 +6221,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -6290,7 +6251,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -6300,7 +6261,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -6376,7 +6337,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -6406,7 +6367,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -6416,7 +6377,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -6579,12 +6540,12 @@
             {
               "name": "retypeDestinationCNode",
               "module": "SeLe4n.Kernel.API",
-              "line": 3814
+              "line": 3813
             },
             {
               "name": "untypedRetypeObject",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 1654
+              "line": 1651
             },
             {
               "name": "retypeFreeIndex",
@@ -6659,7 +6620,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -6689,7 +6650,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -6709,7 +6670,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4154
+                "line": 4153
               },
               "result": "pass"
             }
@@ -6825,7 +6786,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -6855,7 +6816,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -6875,7 +6836,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4154
+                "line": 4153
               },
               "result": "pass"
             }
@@ -6986,7 +6947,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7016,7 +6977,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -7036,7 +6997,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4154
+                "line": 4153
               },
               "result": "fail",
               "error": "untypedRegionExhausted"
@@ -7095,7 +7056,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7125,7 +7086,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -7135,7 +7096,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -7249,7 +7210,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7279,7 +7240,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -7299,7 +7260,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4154
+                "line": 4153
               },
               "result": "pass"
             }
@@ -7481,7 +7442,7 @@
             {
               "name": "frameMappingAdmissible",
               "module": "SeLe4n.Kernel.API",
-              "line": 4815
+              "line": 4814
             },
             {
               "name": "PagePermissions.ofNat?",
@@ -7531,7 +7492,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7561,7 +7522,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -7581,7 +7542,7 @@
               "ref": {
                 "name": "vspaceMapOrRemapFromFrameCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 5357
+                "line": 5356
               },
               "result": "pass"
             }
@@ -7617,7 +7578,7 @@
             {
               "name": "frameMappingAdmissible",
               "module": "SeLe4n.Kernel.API",
-              "line": 4815
+              "line": 4814
             }
           ],
           "kind": "syscall",
@@ -7662,7 +7623,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7692,7 +7653,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -7712,7 +7673,7 @@
               "ref": {
                 "name": "vspaceMapOrRemapFromFrameCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 5357
+                "line": 5356
               },
               "result": "pass"
             }
@@ -7798,7 +7759,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7828,7 +7789,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -7849,7 +7810,7 @@
               "ref": {
                 "name": "vspaceMapOrRemapFromFrameCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 5357
+                "line": 5356
               },
               "result": "skip"
             }
@@ -7907,7 +7868,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -7937,7 +7898,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -8228,7 +8189,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -8258,7 +8219,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -8268,7 +8229,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -8289,7 +8250,7 @@
               "ref": {
                 "name": "endpointSendCrossCoreDispatchChecked",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointSend",
-                "line": 611
+                "line": 489
               },
               "result": "skip"
             }
@@ -8341,7 +8302,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -8441,7 +8402,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -8471,7 +8432,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -8481,7 +8442,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -8502,7 +8463,7 @@
               "ref": {
                 "name": "endpointSendCrossCoreDispatchChecked",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointSend",
-                "line": 611
+                "line": 489
               },
               "result": "skip"
             }
@@ -8562,7 +8523,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -8592,7 +8553,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -8602,7 +8563,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -8700,7 +8661,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -8797,7 +8758,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -8827,7 +8788,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -8837,7 +8798,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -9068,7 +9029,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -9098,7 +9059,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -9108,7 +9069,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -9215,7 +9176,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -9245,7 +9206,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -9255,7 +9216,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -9575,7 +9536,7 @@
             {
               "name": "resolveIssuingSlotsAt",
               "module": "SeLe4n.Kernel.API",
-              "line": 3733
+              "line": 3732
             }
           ],
           "kind": "syscall",
@@ -9621,7 +9582,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -9651,7 +9612,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -9661,7 +9622,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -9681,7 +9642,7 @@
               "ref": {
                 "name": "irqControlGetFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4194
+                "line": 4193
               },
               "result": "pass"
             }
@@ -9763,7 +9724,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -9793,7 +9754,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -9803,7 +9764,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -9813,7 +9774,7 @@
               "ref": {
                 "name": "irqHandlerSetNotificationFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4217
+                "line": 4216
               },
               "result": "pass"
             }
@@ -9887,7 +9848,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -9917,7 +9878,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -9927,7 +9888,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -9990,7 +9951,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -10020,7 +9981,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -10030,7 +9991,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -10313,7 +10274,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -10343,7 +10304,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -10353,7 +10314,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -10395,7 +10356,7 @@
             {
               "name": "irqControlGetFromCap",
               "module": "SeLe4n.Kernel.API",
-              "line": 4194
+              "line": 4193
             }
           ],
           "kind": "syscall",
@@ -10441,7 +10402,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -10471,7 +10432,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -10481,7 +10442,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -10560,7 +10521,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -10590,7 +10551,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -10600,7 +10561,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -10875,7 +10836,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -10905,7 +10866,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -10915,7 +10876,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -10935,7 +10896,7 @@
               "ref": {
                 "name": "endpointSendCrossCoreDispatchChecked",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointSend",
-                "line": 611
+                "line": 489
               },
               "result": "pass"
             }
@@ -10998,7 +10959,7 @@
             {
               "name": "dispatchYield",
               "module": "SeLe4n.Kernel.API",
-              "line": 8222
+              "line": 8221
             },
             {
               "name": "sliceExpireOnCore",
@@ -11033,7 +10994,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -11122,7 +11083,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -11152,7 +11113,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -11162,7 +11123,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -11182,7 +11143,7 @@
               "ref": {
                 "name": "endpointReceiveDualWithCapsOnCore",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReply",
-                "line": 1190
+                "line": 1191
               },
               "result": "pass"
             }
@@ -11332,7 +11293,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -11362,7 +11323,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -11372,7 +11333,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -11392,7 +11353,7 @@
               "ref": {
                 "name": "endpointSendCrossCoreDispatchChecked",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointSend",
-                "line": 611
+                "line": 489
               },
               "result": "pass"
             }
@@ -11503,7 +11464,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10220
+                "line": 10219
               },
               "result": "pass"
             },
@@ -11533,7 +11494,7 @@
               "ref": {
                 "name": "syscallTargetAccepted",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1620
+                "line": 1619
               },
               "result": "pass"
             },
@@ -11543,7 +11504,7 @@
               "ref": {
                 "name": "syscallRequiredRight",
                 "module": "SeLe4n.Kernel.API",
-                "line": 1464
+                "line": 1463
               },
               "result": "pass"
             },
@@ -11590,7 +11551,7 @@
       ]
     }
   ],
-  "sourceRef": "bd55d879981f0519edad23d7441508d7b33758d5",
-  "kernelCommit": "bd55d87",
-  "kernelVersion": "0.37.198"
+  "sourceRef": "3103848718e1ed48c6a5ddfc10a16e94a351f201",
+  "kernelCommit": "3103848",
+  "kernelVersion": "0.37.201"
 }

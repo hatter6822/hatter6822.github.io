@@ -413,8 +413,8 @@ test('checkState catches a derivation link to an empty slot and a cycle', () => 
 
 test('every check checkState can report has a catalogue entry', () => {
   const ids = new Set(BUNDLED.invariantCatalog.map((i) => i.id));
-  const reported = ['runQueueUnique', 'currentThreadValid', 'queueCurrentConsistent', 'blockedNotRunnable', 'dualQueue', 'queueNoDup',
-    'notificationWaiters', 'replyCallerLinkage', 'budgetWithinBounds', 'refillsSound', 'cdtLinksAgree', 'cdtAcyclic', 'untypedWatermark', 'untypedNonOverlap',
+  const reported = ['runQueueUnique', 'currentThreadValid', 'queueCurrentConsistent', 'blockedNotRunnable', 'waitRings',
+    'notificationQueue', 'replyCallerLinkage', 'budgetWithinBounds', 'refillsSound', 'cdtLinksAgree', 'cdtAcyclic', 'untypedWatermark', 'untypedNonOverlap',
     'vspaceAsidUnique', 'wxExclusive', 'tlbConsistent'];
   const source = readFileSync(new URL('../../assets/js/trace-engine.js', import.meta.url), 'utf8');
   const named = [...source.slice(source.indexOf('function checkState')).matchAll(/fail\("([A-Za-z]+)"/g)].map((m) => m[1]);
@@ -644,6 +644,19 @@ test('ops name what they touch, so the page can mark it', () => {
     { op: 'auditAppend', entry: {} }
   ]);
   for (const id of ['a', 'core:0', 'cn/1', 'cn/0', 'vs', 'vs@0x1', 'audit']) assert.ok(t[id], id);
+});
+
+test('a wait ring holds its waiters by priority, first come within a priority', () => {
+  const s = cloneState(scenario(BUNDLED, 'information-flow').initialState);
+  const ep = s.endpoints[0];
+  ep.send = []; ep.recv = [];
+  const prio = { sec: 50, pub: 90, rcv: 50 };
+  for (const th of s.threads) { th.priority = prio[th.id]; th.ipc = { state: 'blockedOnSend', object: ep.id }; }
+  for (const tid of ['sec', 'pub', 'rcv']) applyOp(s, { op: 'epEnqueue', endpoint: ep.id, thread: tid, queue: 'send' });
+  assert.deepEqual(ep.send, ['pub', 'sec', 'rcv'], 'the higher priority first; equals in arrival order');
+  for (const n of s.notifications) n.waiters = [];
+  ep.send.reverse();
+  assert.ok(violations(s).includes('waitRings'), 'a ring out of priority order is refused');
 });
 
 test('applyOp throws on dangling references and unknown ops', () => {

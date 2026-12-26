@@ -850,12 +850,15 @@
       });
       (s.endpoints || []).forEach(function (ep) {
         var g = c.object(ep.id, ep.name || ep.id, ch[ep.id]);
-        c.box(RX, ry, RW, 118, "accent", null, g);
+        /* One ring and a side bit (`Endpoint.receiversWait`): whichever side
+           waits is drawn, by priority, as the kernel holds it. */
+        var recvSide = (ep.recv || []).length > 0;
+        var ring = recvSide ? ep.recv : (ep.send || []);
+        c.box(RX, ry, RW, 74, "accent", null, g);
         c.text(RX + 10, ry + 17, kindName("endpoint"), "tx-label", { parent: g, max: 120 });
         c.text(RX + 110, ry + 17, ep.name || ep.id, "tx-title", { parent: g, max: RW - 120 });
-        queueRow(c, s, ep.send || [], RX + 10, ry + 26, L("ep_send_queue", "send queue"), ch, RW - 20);
-        queueRow(c, s, ep.recv || [], RX + 10, ry + 70, L("ep_recv_queue", "receive queue"), ch, RW - 20);
-        ry += 128;
+        queueRow(c, s, ring, RX + 10, ry + 26, ring.length ? (recvSide ? L("ep_recv_queue", "receivers’ ring, by priority") : L("ep_send_queue", "senders’ ring, by priority")) : L("ep_ring_idle", "no thread waiting"), ch, RW - 20);
+        ry += 84;
       });
       (s.notifications || []).forEach(function (nt) {
         var g = c.object(nt.id, nt.name || nt.id, ch[nt.id]);
@@ -867,7 +870,7 @@
         var bits = bin(has ? nt.pending : 0, 8).split("");
         cells(c, RX + 110, ry + 28, bits, 20, function (i) { return { "data-role": bits[i] === "1" ? "f-extra" : "spent" }; }, g);
         c.text(RX + 284, ry + 42, has ? L("ntfn_latched","active: the next wait returns {{v}} at once", { v: nt.pending }) : L("ntfn_unlatched","nothing latched"), "tx-note", { parent: g, max: RW - 294 });
-        queueRow(c, s, nt.waiters || [], RX + 10, ry + 58, L("ntfn_waiters", "waiting"), ch, RW - 20);
+        queueRow(c, s, nt.waiters || [], RX + 10, ry + 58, L("ntfn_waiters", "waiting, by priority"), ch, RW - 20);
         ry += 114;
       });
       (s.replies || []).forEach(function (rp) {

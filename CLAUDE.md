@@ -308,14 +308,19 @@ and never in place of it.
   a `push` or `workflow_dispatch` run, never `pull_request` (that builds a merge
   commit), and only when the image job itself passed (the artifact is uploaded
   `if: always()`, so its presence is no evidence). No such run fails the sync,
-  naming the commit; another revision's image is never quoted.
+  naming the commit; another revision's image is never quoted. The report's
+  own `commit` must equal the snapshot's `commitSha` as well (the kernel
+  writes it only when the archive's tree is that commit's).
   `kernelImageFacts` re-checks the report's totals against its section map
   before quoting any of them.
 - **Compiled Lean is the report's reached declarations, counted here.** When
   the report carries `lean_compiled_source.declarations`
-  (`{name, module, start_line, end_line}`), `compiledLeanLines` counts the
+  (`{name, module, start_line, end_line, inlined}`), `compiledLeanLines` counts the
   union of their ranges over the digest-verified sources, comments and blanks
-  out. Until it does, `leanLines` is absent: markup that quotes it carries
+  out. An `inlined` declaration is one no reached IR declaration folds to: the
+  compiler copied its body into reached code and the optimiser may have
+  dropped the copy, so its lines are an upper bound, published apart
+  (`leanInlinedLines`) and never in `leanLines` or `codeLines`. Until it does, `leanLines` is absent: markup that quotes it carries
   `data-live-when="kernel.lean-lines"` and its stand-in
   `data-live-unless="kernel.lean-lines"`, and `applyPresence` (and `site.js`)
   show exactly one. Never estimate the figure from the call graph.
@@ -810,9 +815,9 @@ specification; this section is the set of rules a change must not break.
   (`carvePlacement`), what an IPC rendezvous transfers (`transferPlan`) and
   where a kernel-issued capability lands (`retypeDestination`,
   `lookupTargetSlot`, `lookupSlotForCNodeOp`) are recomputed too. `docs/SIMULATOR_SPEC.md` §4.8 maps each to its Lean.
-  `checkState`'s seventeen executable mirrors run after the initial state and
+  `checkState`'s sixteen executable mirrors run after the initial state and
   every step, and each must have a catalogue entry (the catalogue has
-  eighteen: `auditLogBounded` has no mirror). A scenario that needs the kernel
+  seventeen: `auditLogBounded` has no mirror). A scenario that needs the kernel
   to decide differently from the engine is a bug in one of the two — find
   which, against the Lean.
 - **The flow table is grounded, never hand-edited.** `FLOW_GATED` is the
@@ -887,8 +892,11 @@ specification; this section is the set of rules a change must not break.
   contexts follow the refill algebra of `SchedContext/Budget.lean`
   (`scCharge`, `scRelease`, the per-core release queue; used budget returns
   one period after the refill it came from) and the clock advances only by
-  `clockTick`. Endpoint and notification queues are FIFO: `epPopHead` /
-  `ntfnPopHead` throw on anything but the head. The v1 ops (`untypedRevoke`,
+  `clockTick`. Endpoint and notification queues are wait rings held by
+  priority, first come within a priority (`WaitRing.insertByPriority`): the
+  fold places an enqueued thread, and `epPopHead` / `ntfnPopHead` throw on
+  anything but the head. An endpoint is one ring and a side bit, read as
+  `send` or `recv`. The v1 ops (`untypedRevoke`,
   `ifPolicyAdd/Remove`, `servicePatch`), the v2 ops (`setCurrent`,
   `rqInsert/Remove`, `epDequeue`, `notifPatch`, `cdt*`, `untypedRetype`),
   the v3 `scPatch` and the v4 `untypedReset` are rejected by name.
