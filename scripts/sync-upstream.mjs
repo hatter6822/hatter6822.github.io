@@ -297,16 +297,6 @@ function classifyLayer(moduleName) {
   return 'other';
 }
 
-function moduleKind(moduleName) {
-  if (/\.Operations$/.test(moduleName)) return 'operations';
-  if (/\.Invariant$/.test(moduleName)) return 'invariant';
-  return 'other';
-}
-
-function moduleBase(moduleName) {
-  return moduleName.replace(/\.(Operations|Invariant)$/, '');
-}
-
 // ── Acquire one verified checkout ──────────────────────────────────────────
 
 function checkoutHead(work) {
@@ -575,8 +565,6 @@ function buildMapData(codebaseMap, head, sourceDigest, work) {
 
     moduleMeta[name] = {
       layer: classifyLayer(name),
-      kind: moduleKind(name),
-      base: moduleBase(name),
       theorems: theoremDeclarationCount(moduleInfo.declarations),
       symbols: symbolsFromDeclarations(moduleInfo.declarations, name, declarationIndex)
     };

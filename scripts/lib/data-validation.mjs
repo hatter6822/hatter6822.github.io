@@ -522,6 +522,16 @@ export function validateMapDataObject(data) {
         continue;
       }
 
+      // A module's half of an Operations/Invariant pair is a fact about its
+      // name, which the runtime reads off the name (`proofSide` in map.js).
+      // A shipped copy was the sync's own reading — hub files only — and the
+      // runtime preferred it over its own, so the two could not be told apart.
+      for (const key of ['kind', 'base']) {
+        if (meta[key] !== undefined) {
+          errors.push(`map-data.json: moduleMeta.${moduleName}.${key} is derived from the module name and must not be shipped`);
+        }
+      }
+
       if (!isObject(meta.symbols)) continue;
 
       // The theorem and function shortcuts were exact copies of byKind lists
