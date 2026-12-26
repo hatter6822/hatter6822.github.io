@@ -463,7 +463,10 @@ html:not([data-theme="light"]) .hero-logo {
   filter: drop-shadow(0 8px 32px rgba(0, 0, 0, 0.75));
 }
 .hero-logo .logo-img {
-  height: clamp(13rem, 58vw, 39rem);
+  /* Bounded by the viewport's height as well as its width, so the hero's
+     figures (the kernel's size beside the proofs') are on the first screen
+     of a desktop rather than under a 624px logo. */
+  height: clamp(11rem, min(58vw, 38vh), 39rem);
 }
 
 .footer-logo .logo-img {
@@ -1252,51 +1255,66 @@ html:not([data-theme="light"]) .hero-subtitle {
 .quality-resolved h4 { color: var(--accent); }
 .quality-resolved ul li::before { background: var(--accent); }
 
-/* --- File Tree --- */
-.file-tree {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 2rem 2.5rem;
-  max-width: 48rem;
-  margin: 0 auto;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 2;
+/* --- Size: the kernel that boots beside the proofs that check it --- */
+.size-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  align-items: stretch;
 }
-
-.tree-root {
-  font-weight: 800;
-  color: var(--heading);
-  font-size: 0.9375rem;
-  margin-bottom: 0.25rem;
+.size-card {
+  display: flex;
+  flex-direction: column;
+  border-top-width: 3px;
 }
-
-.tree-group {
-  margin-left: 1.5rem;
-  margin-top: 0.5rem;
-}
-
-.tree-dir {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.tree-file {
-  color: var(--text);
-}
-
-.tree-children {
-  margin-left: 1.5rem;
-  border-left: 1px solid var(--border);
-  padding-left: 1rem;
-}
-
-.tree-desc {
-  color: var(--text-muted);
-  font-weight: 400;
+.size-card-kernel { border-top-color: var(--green); }
+.size-card-proof { border-top-color: var(--accent); }
+.size-kicker {
   font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 0.25rem;
 }
+.size-figure {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.25rem;
+  font-size: 2.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.size-unit {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+.size-caption { color: var(--text); margin: 0 0 1.25rem; }
+.size-rows { margin: 0 0 1.25rem; border-top: 1px solid var(--border); }
+.size-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.size-row[hidden] { display: none; }
+.size-row dt { font-weight: 600; color: var(--heading); }
+.size-row dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.size-note { font-size: 0.875rem; color: var(--text-muted); margin: 0 0 0.75rem; }
+.size-source { margin: auto 0 0; padding-top: 0.5rem; font-size: 0.875rem; }
+.stat-label[hidden], .size-note[hidden] { display: none; }
+
+/* --- Project structure: the code map draws the tree --- */
+.structure-map { max-width: 44rem; margin: 0 auto 1.5rem; text-align: center; color: var(--text); }
+.structure-cta { text-align: center; margin: 0; }
 
 /* --- Getting Started Steps --- */
 .steps {
@@ -1623,6 +1641,7 @@ html:not([data-theme="light"]) .hero-subtitle {
 
   /* Grids */
   .grid-2,
+  .size-compare,
   .grid-3 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1727,19 +1746,9 @@ html:not([data-theme="light"]) .hero-subtitle {
     font-size: 0.8125rem;
   }
 
-  /* File tree */
-  .file-tree {
-    padding: 1.5rem;
-    font-size: 0.75rem;
-    overflow-x: auto;
-  }
-  .tree-group {
-    margin-left: 1rem;
-  }
-  .tree-children {
-    margin-left: 1rem;
-    padding-left: 0.75rem;
-  }
+  /* Size */
+  .size-row { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  .size-figure { font-size: 2.25rem; }
 
   /* Steps */
   .step {

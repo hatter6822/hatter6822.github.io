@@ -2,7 +2,7 @@
 
 Thanks for improving the seLe4n website.
 
-> Current release target: **0.38.3**
+> Current release target: **0.39.0**
 
 ## Repository principles
 
@@ -41,6 +41,7 @@ node scripts/lib/data-validation.test.mjs
 node scripts/lib/map-runtime.test.mjs
 node scripts/lib/map-toolbar.test.mjs
 node scripts/lib/trace-analysis.test.mjs
+node scripts/lib/kernel-size.test.mjs
 node scripts/lib/run-runtime.test.mjs
 node scripts/lib/csp-html.test.mjs
 node scripts/lib/static-values.test.mjs
@@ -100,8 +101,7 @@ Two exceptions are deliberate and both read the same pinned checkout rather
 than a second source: the version comes from `lakefile.toml`, where the project
 declares it (`readme_sync.version` is a copy), and a handful of figures the
 artifact's inventory cannot answer — the syscall surface, the FFI bridge, the
-enforcement-boundary sizes, the frozen-phase syscall coverage
-(`frozenOpCoverage_count`), the non-interference step coverage — are counted
+enforcement-boundary sizes, the non-interference step coverage — are counted
 off the digest-verified Lean sources.
 
 A table that enumerates something the snapshot counts is held to the count:

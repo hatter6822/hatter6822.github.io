@@ -418,7 +418,12 @@ test('the memoized sidebar sort orders exactly as localeCompare and filters with
   const raw = await readBundledSnapshot();
   const data = hooks.normalizeMapData(raw);
   hooks.applyTestState({ moduleMeta: data.moduleMeta, moduleMap: data.moduleMap, modules: data.modules });
-  const largest = 'SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership';
+  // The module with the most declarations, read off the snapshot: a named
+  // module shrinks or leaves the tree as the kernel refactors.
+  const largest = data.modules.reduce((best, name) => {
+    const size = Object.values(hooks.interiorForNode(name).byKind).reduce((total, list) => total + list.length, 0);
+    return size > best.size ? { name, size } : best;
+  }, { name: '', size: -1 }).name;
   const interior = hooks.interiorForNode(largest);
   const kinds = Object.keys(interior.byKind);
   const expected = [];
@@ -2466,7 +2471,7 @@ test('every production Rust source file is one graph node, and test targets are 
   }
 
   /* Each crate contributes exactly one root, and it is the crate's own name. */
-  assert.deepEqual(Array.from(graph.crateRoots), ['sele4n-types', 'sele4n-abi', 'sele4n-sys', 'sele4n-hal', 'sele4n-lean-boundary'],
+  assert.deepEqual(Array.from(graph.crateRoots), ['sele4n-types', 'sele4n-abi', 'sele4n-sys', 'sele4n-lean-runtime', 'sele4n-hal', 'sele4n-lean-boundary'],
     'crate roots keep workspace order and are addressed by the bare crate name');
   for (const root of graph.crateRoots) {
     assert.equal(graph.byName[root].isRoot, true);
@@ -2793,6 +2798,7 @@ test('crate dependencies keep their table, and a workspace member is navigable f
   const { hooks } = await loadBundledState();
   const hal = Array.from(hooks.rustCrateDependencies(hooks.rustNode('sele4n-hal').crate), (dep) => [dep.name, dep.label, dep.navigable]);
   assert.deepEqual(hal, [
+    ['sele4n-lean-runtime', 'workspace crate', true],
     ['loom', 'under cfg(loom)', false],
     ['sele4n-types', 'test-only', true],
     ['sele4n-abi', 'test-only', true],

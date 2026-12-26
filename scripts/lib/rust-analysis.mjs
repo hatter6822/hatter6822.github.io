@@ -410,6 +410,11 @@ function emptyUnsafe() {
  *   any depth, `unsafe impl` blocks, and `unsafe { … }` blocks, split by
  *   whether the site lies in test code.
  * - `lines`: physical line count.
+ * - `codeLines` / `testCodeLines`: lines that carry code once comments are
+ *   stripped (string literals keep their delimiters, so a line holding one
+ *   still counts), split by the same test attribution the `unsafe` counters
+ *   use: a line is test code when it lies in a test region, in a test scope,
+ *   or under a pending test attribute — the attribute's own line included.
  */
 export function scanRustSource(source, options = {}) {
   const raw = String(source ?? '');
@@ -424,6 +429,8 @@ export function scanRustSource(source, options = {}) {
   let productionItems = 0;
   let publicItems = 0;
   let testItems = 0;
+  let codeLines = 0;
+  let testCodeLines = 0;
 
   // Brace-depth tracking decides what counts as an item: only headers at the
   // current "item scope" are reported. Inline modules open a new item scope
@@ -505,7 +512,15 @@ export function scanRustSource(source, options = {}) {
       if (attributeBuffer !== null) {
         // A multi-line attribute either closes on this line or runs past it.
         const close = attributeClose(text, bracketBalance(attributeBuffer));
-        if (close < 0) { attributeBuffer += '\n' + text.trim(); continue; }
+        if (close < 0) {
+          attributeBuffer += '\n' + text.trim();
+          // A line inside a multi-line attribute is code; whether the
+          // attribute marks a test is known only once it closes, so it is
+          // attributed to the scope it sits in.
+          if (top.test || testRegions.length > 0 || pending.test) testCodeLines += 1;
+          else codeLines += 1;
+          continue;
+        }
         noteAttribute(attributeBuffer + '\n' + text.slice(0, close).trim());
         attributeBuffer = null;
         text = text.slice(close);
@@ -568,6 +583,10 @@ export function scanRustSource(source, options = {}) {
     // `unsafe` sites on this line, attributed to test or production code by
     // the innermost enclosing item.
     const inTest = top.test || testRegions.length > 0 || pending.test;
+    if (lines[idx].trim()) {
+      if (inTest) testCodeLines += 1;
+      else codeLines += 1;
+    }
     const bucket = inTest ? testUnsafe : unsafeStats;
     if (pendingUnsafeToken && trimmed) {
       if (trimmed.startsWith('{')) bucket.blocks += 1;
@@ -641,7 +660,9 @@ export function scanRustSource(source, options = {}) {
     testItems,
     unsafe: unsafeStats,
     testUnsafe,
-    lines: physicalLineCount(raw)
+    lines: physicalLineCount(raw),
+    codeLines,
+    testCodeLines
   };
 }
 
@@ -1385,6 +1406,8 @@ export function buildRustInventory(files, readText, options = {}) {
 
     const crateFiles = [];
     let lines = 0;
+    let codeLineTotal = 0;
+    let testCodeLineTotal = 0;
     let itemTotal = 0;
     let publicTotal = 0;
     let testTotal = 0;
@@ -1551,6 +1574,8 @@ export function buildRustInventory(files, readText, options = {}) {
         testOnly: testFiles.has(relative),
         role,
         lines: scan.lines,
+        codeLines: scan.codeLines,
+        testCodeLines: scan.testCodeLines,
         items,
         productionItems: scan.productionItems,
         publicItems: scan.publicItems,
@@ -1559,6 +1584,8 @@ export function buildRustInventory(files, readText, options = {}) {
         testUnsafe: scan.testUnsafe
       });
       lines += scan.lines;
+      codeLineTotal += scan.codeLines;
+      testCodeLineTotal += scan.testCodeLines;
       itemTotal += scan.productionItems;
       publicTotal += scan.publicItems;
       testTotal += scan.testItems;
@@ -1602,6 +1629,8 @@ export function buildRustInventory(files, readText, options = {}) {
       files: crateFiles,
       sourceFiles: crateFiles.length,
       lines,
+      codeLines: codeLineTotal,
+      testCodeLines: testCodeLineTotal,
       items: itemTotal,
       publicItems: publicTotal,
       testItems: testTotal,

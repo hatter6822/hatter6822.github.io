@@ -719,10 +719,8 @@ export function enforcementBoundarySize(codebaseMap, sourceText, theoremName) {
  *
  * The general form of `enforcementBoundarySize`: the kernel pins several of
  * its surfaces this way, and a published figure is safest read off the
- * machine-checked statement. `frozenSyscalls` comes from
- * `frozenOpCoverage_count : (SyscallId.all.filter frozenOpCoverage).length = 18`
- * — the landing page said "20 of the kernel's syscalls" for a release after
- * upstream had moved two arms out of the count (`v0.36.38`).
+ * machine-checked statement: a sentence about a count goes stale the first
+ * time an entry lands, and the theorem cannot.
  */
 export function provedLength(codebaseMap, sourceText, theoremName) {
   if (typeof sourceText !== 'function') return undefined;
@@ -824,12 +822,6 @@ export function siteMetricsFromCodebaseMap(codebaseMap, options = {}) {
 
     const enforcementOpsPerCore = enforcementBoundarySize(map, sourceText, 'enforcementBoundaryPerCore_count');
     if (enforcementOpsPerCore !== undefined) metrics.enforcementOpsPerCore = enforcementOpsPerCore;
-
-    // How many syscalls have a frozen-phase counterpart. The page quoted 20
-    // after upstream's count fell to 18; the kernel proves the figure by
-    // `decide` over the derived constructor list, so it is read from there.
-    const frozenSyscalls = provedLength(map, sourceText, 'frozenOpCoverage_count');
-    if (frozenSyscalls !== undefined) metrics.frozenSyscalls = frozenSyscalls;
   }
 
   return metrics;
@@ -870,10 +862,6 @@ export const SITE_SUBSYSTEMS = Object.freeze([
   { key: 'capability-preservation', namespace: 'SeLe4n.Kernel.Capability.Invariant.Preservation' },
   { key: 'ipc', namespace: 'SeLe4n.Kernel.IPC' },
   { key: 'lifecycle', namespace: 'SeLe4n.Kernel.Lifecycle' },
-  { key: 'service', namespace: 'SeLe4n.Kernel.Service' },
-  { key: 'frozen-ops', namespace: 'SeLe4n.Kernel.FrozenOps' },
-  { key: 'frozen-ops-commutativity', namespace: 'SeLe4n.Kernel.FrozenOps.Commutativity' },
-  { key: 'radix-tree', namespace: 'SeLe4n.Kernel.RadixTree' },
   { key: 'sched-context', namespace: 'SeLe4n.Kernel.SchedContext' },
   { key: 'concurrency', namespace: 'SeLe4n.Kernel.Concurrency' },
   { key: 'information-flow', namespace: 'SeLe4n.Kernel.InformationFlow' },

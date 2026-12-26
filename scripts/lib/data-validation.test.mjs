@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { validateMapDataObject, validateSiteDataObject, validateCallGraphDataObject, validateCrossFile } from './data-validation.mjs';
 import { SITE_SUBSYSTEMS } from './canonical-map.mjs';
+import { withKernelTotals } from './kernel-size.mjs';
 
 /**
  * A well-formed site-data.json, including the provenance fields that make
@@ -24,7 +25,6 @@ function siteData(overrides = {}) {
     niCrossCore: 31,
     enforcementOps: 40,
     enforcementOpsPerCore: 55,
-    frozenSyscalls: 18,
     scripts: 17,
     docs: 97,
     admitted: 0,
@@ -33,6 +33,19 @@ function siteData(overrides = {}) {
     subsystems: Object.fromEntries(
       SITE_SUBSYSTEMS.map(({ key }) => [key, { modules: 0, theorems: 0 }])
     ),
+    // What the sync's withKernelTotals produces from the CI image report and
+    // the kernel crates' inventory.
+    kernel: withKernelTotals({
+      imageRunId: 101,
+      imageBytes: 4551648,
+      textBytes: 4477000,
+      dataBytes: 70000,
+      noloadBytes: 69885952,
+      rustLines: 30000,
+      rustCrates: [{ name: 'sele4n-hal', lines: 26000 }, { name: 'sele4n-lean-runtime', lines: 4000 }],
+      asmLines: 900,
+      asmFiles: 4
+    }),
     commitSha: 'abc1234',
     updatedAt: '',
     generatedAt: '2026-03-03T00:00:00Z',
@@ -45,6 +58,28 @@ function siteData(overrides = {}) {
     ...overrides
   };
 }
+
+test('validateSiteDataObject holds the kernel block to its parts', () => {
+  assert.deepEqual(validateSiteDataObject(siteData()), []);
+  const base = siteData().kernel;
+  const withLean = withKernelTotals({ ...base, leanLines: 40000, leanDeclarations: 1560, leanModules: 272, leanInlinedLines: 9000, leanInlinedDeclarations: 1922 });
+  assert.equal(withLean.codeLines, 30000 + 900 + 40000, 'compiled Lean joins the total when the report names it');
+  assert.deepEqual(validateSiteDataObject(siteData({ kernel: withLean })), []);
+
+  const cases = [
+    [{ kernel: undefined }, /kernel is missing/],
+    [{ kernel: { ...base, codeLines: 1 } }, /codeLines says 1 but its parts sum to 30900/],
+    [{ kernel: { ...base, imageMiB: 4.4 } }, /imageMiB must be imageBytes in MiB to two decimals \(4\.34\)/],
+    [{ kernel: { ...base, rustLines: 29999, codeLines: 30899 } }, /rustLines says 29999 but its crates sum to 30000/],
+    [{ kernel: { ...base, textBytes: 4551648 } }, /text and data exceed the image/],
+    [{ kernel: { ...base, leanLines: 5 } }, /carries leanLines without the rest/],
+    [{ kernel: { ...base, imageBytes: '4551648' } }, /imageBytes must be a non-negative integer/]
+  ];
+  for (const [overrides, pattern] of cases) {
+    const errors = validateSiteDataObject(siteData(overrides));
+    assert.ok(errors.some((m) => pattern.test(m)), `${pattern}: ${errors.join('\n')}`);
+  }
+});
 
 /**
  * A well-formed map-data.json. `metricsSource` and `sourceDigest` are what let
@@ -406,6 +441,8 @@ function rustInventory(overrides = {}) {
     modulePath: '',
     role: 'lib',
     lines: 3,
+    codeLines: 3,
+    testCodeLines: 0,
     items: [{ kind: 'fn', name: 'endpoint_send', line: 2, visibility: 'pub' }],
     productionItems: 1,
     publicItems: 1,
@@ -432,6 +469,8 @@ function rustInventory(overrides = {}) {
     files: [file],
     sourceFiles: 1,
     lines: 3,
+    codeLines: 3,
+    testCodeLines: 0,
     items: 1,
     publicItems: 1,
     testItems: 0,
@@ -479,6 +518,24 @@ test('validateMapDataObject reconciles flagged test items and counted kinds with
   file.items[1].test = 'yes';
   const typed = validateMapDataObject(mapData({ files: RUST_FILES, rust }));
   assert.ok(typed.some((m) => m.includes('.test must be true when present')), typed.join('\n'));
+});
+
+test('validateMapDataObject reconciles code lines with the files and with the physical lines', () => {
+  const rust = rustInventory();
+  rust.crates[0].codeLines = 2;
+  const sum = validateMapDataObject(mapData({ files: RUST_FILES, rust }));
+  assert.ok(sum.some((m) => m.includes('codeLines says 2 but files sum to 3')), sum.join('\n'));
+
+  const over = rustInventory();
+  over.crates[0].files[0].testCodeLines = 1;
+  over.crates[0].testCodeLines = 1;
+  const physical = validateMapDataObject(mapData({ files: RUST_FILES, rust: over }));
+  assert.ok(physical.some((m) => m.includes('counts 4 code line(s) in 3 physical line(s)')), physical.join('\n'));
+
+  const missing = rustInventory();
+  delete missing.crates[0].files[0].codeLines;
+  const typed = validateMapDataObject(mapData({ files: RUST_FILES, rust: missing }));
+  assert.ok(typed.some((m) => m.includes('files[0].codeLines must be a non-negative integer')), typed.join('\n'));
 });
 
 test('validateMapDataObject reconciles unsafe counters between files and crate, production and test apart', () => {

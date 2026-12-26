@@ -551,7 +551,7 @@
      Inspector: checked path · effects · state changes · why it is safe
      ════════════════════════════════════════════════════════════ */
 
-  function queueName(q) { return q === "send" ? tt("run.ep_send_queue", "send queue") : tt("run.ep_recv_queue", "receive queue"); }
+  function queueName(q) { return q === "send" ? tt("run.ep_send_queue", "senders’ ring, by priority") : tt("run.ep_recv_queue", "receivers’ ring, by priority"); }
   function stateBefore(pre, ops, index) {
     var s = E.clone(pre);
     for (var i = 0; i < index && i < ops.length; i++) E.applyOp(s, ops[i]);
@@ -564,6 +564,8 @@
     switch (op.op) {
       case "dispatch": return op.thread ? tt("run.op_dispatch", "Core {{core}} runs {{who}}", { core: op.core, who: n(op.thread) }) : tt("run.op_idle", "Core {{core}} idles", { core: op.core });
       case "deschedule": return tt("run.op_deschedule", "{{who}} leaves core {{core}}", { who: n(op.thread), core: op.core });
+      case "park": return tt("run.op_park", "{{who}}, the head of core {{core}}'s queue with no budget, is parked; the core owes itself another decision", { who: n(op.thread), core: op.core });
+      case "settle": return tt("run.op_settle", "Core {{core}}'s decision is final: its reschedule flag comes down", { core: op.core });
       case "enqueue": return tt("run.op_enqueue", "{{who}} joins the tail of core {{core}}'s priority-{{p}} bucket", { who: n(op.thread), core: op.core, p: op.prio });
       case "threadPatch": {
         var bits = [];

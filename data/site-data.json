@@ -1,10 +1,10 @@
 {
-  "version": "0.37.177",
-  "leanVersion": "4.28.0",
-  "modules": 767,
-  "lines": "750,964",
-  "theorems": 29379,
-  "syscalls": 48,
+  "version": "0.37.201",
+  "leanVersion": "4.37.1",
+  "modules": 731,
+  "lines": "645,559",
+  "theorems": 26620,
+  "syscalls": 45,
   "invocationLabels": [
     1,
     6,
@@ -37,9 +37,6 @@
     47,
     53,
     54,
-    57,
-    58,
-    59,
     60,
     61,
     62,
@@ -48,165 +45,150 @@
     66
   ],
   "externs": 84,
-  "niSteps": 35,
+  "niSteps": 27,
   "niCrossCore": 49,
-  "enforcementOps": 56,
-  "enforcementOpsPerCore": 70,
-  "frozenSyscalls": 17,
-  "scripts": 73,
-  "docs": 262,
+  "enforcementOps": 53,
+  "enforcementOpsPerCore": 67,
+  "scripts": 72,
+  "docs": 264,
   "admitted": 0,
   "subsystems": {
     "scheduler": {
-      "modules": 69,
-      "theorems": 3388
+      "modules": 59,
+      "theorems": 2659
     },
     "capability": {
-      "modules": 23,
-      "theorems": 888
+      "modules": 24,
+      "theorems": 818
     },
     "capability-authority": {
       "modules": 1,
-      "theorems": 43
+      "theorems": 40
     },
     "capability-defs": {
       "modules": 1,
       "theorems": 62
     },
     "capability-preservation": {
-      "modules": 14,
-      "theorems": 286
+      "modules": 15,
+      "theorems": 282
     },
     "ipc": {
-      "modules": 230,
-      "theorems": 8559
+      "modules": 231,
+      "theorems": 7694
     },
     "lifecycle": {
-      "modules": 19,
-      "theorems": 865
-    },
-    "service": {
-      "modules": 6,
-      "theorems": 73
-    },
-    "frozen-ops": {
-      "modules": 7,
-      "theorems": 52
-    },
-    "frozen-ops-commutativity": {
-      "modules": 1,
-      "theorems": 14
-    },
-    "radix-tree": {
-      "modules": 4,
-      "theorems": 36
+      "modules": 20,
+      "theorems": 731
     },
     "sched-context": {
       "modules": 34,
-      "theorems": 1331
+      "theorems": 1320
     },
     "concurrency": {
-      "modules": 34,
-      "theorems": 1432
+      "modules": 33,
+      "theorems": 1392
     },
     "information-flow": {
       "modules": 43,
-      "theorems": 2252
+      "theorems": 2169
     },
     "architecture": {
       "modules": 56,
-      "theorems": 2044
+      "theorems": 2022
     },
     "register-decode": {
       "modules": 1,
-      "theorems": 48
+      "theorems": 49
     },
     "syscall-arg-decode": {
       "modules": 1,
-      "theorems": 83
+      "theorems": 79
     },
     "ipc-structural": {
-      "modules": 5,
-      "theorems": 671
+      "modules": 4,
+      "theorems": 421
     },
     "ipc-endpoint-preservation": {
       "modules": 1,
-      "theorems": 44
+      "theorems": 43
     },
     "ipc-cap-transfer": {
       "modules": 1,
-      "theorems": 32
+      "theorems": 31
     },
     "model": {
-      "modules": 36,
-      "theorems": 2816
+      "modules": 35,
+      "theorems": 2595
     },
     "model-object": {
-      "modules": 11,
-      "theorems": 1087
+      "modules": 12,
+      "theorems": 959
     },
     "model-state": {
       "modules": 1,
-      "theorems": 744
+      "theorems": 748
     },
     "model-object-state": {
-      "modules": 12,
-      "theorems": 1831
+      "modules": 13,
+      "theorems": 1707
     }
   },
   "sourceAnchors": {
     "SeLe4n/Prelude.lean": {
-      "KernelM": 1747,
-      "ObjId": 109,
-      "ThreadId": 193,
-      "DomainId": 491,
-      "Priority": 514,
-      "CPtr": 1080,
-      "Slot": 1138,
-      "ASID": 1398,
-      "VAddr": 1487,
-      "PAddr": 1689
+      "KernelM": 1650,
+      "ObjId": 116,
+      "ThreadId": 197,
+      "DomainId": 498,
+      "Priority": 526,
+      "CPtr": 1003,
+      "Slot": 1058,
+      "ASID": 1312,
+      "VAddr": 1398,
+      "PAddr": 1595
     },
     "SeLe4n/Kernel/API.lean": {
-      "apiInvariantBundle": 157
+      "syscallEntryChecked": 10219,
+      "apiInvariantBundle": 154
     },
     "SeLe4n/Machine.lean": {
       "RegName": 28
     },
     "SeLe4n/Model/Object/Types.lean": {
       "TCB": 13,
-      "Endpoint": 2338,
-      "Notification": 2633,
-      "CNode": 3023,
-      "Untyped": 3146
+      "Endpoint": 1299,
+      "Notification": 1383,
+      "CNode": 1711,
+      "Untyped": 1830
     },
     "SeLe4n/Model/Object/Structures.lean": {
-      "VSpaceRoot": 259,
-      "spliceNode": 3332,
-      "CapDerivationTree": 2527
+      "VSpaceRoot": 199,
+      "spliceNode": 3121,
+      "CapDerivationTree": 2262
     },
     "SeLe4n/Model/Object/Capability.lean": {
-      "Capability": 513,
-      "AccessRightSet": 76,
-      "IpcMessage": 1290
+      "Capability": 487,
+      "AccessRightSet": 74,
+      "IpcMessage": 1257
     },
     "SeLe4n/Model/State.lean": {
-      "SystemState": 1361
+      "SystemState": 1472
     },
-    "SeLe4n/Kernel/Scheduler/RunQueue.lean": {
-      "RunQueueEnds": 1806
+    "SeLe4n/Kernel/Scheduler/ReadyTable.lean": {
+      "RunQueueEnds": 85
     },
-    "SeLe4n/Kernel/Scheduler/Invariant.lean": {
-      "schedulerWellFormed": 95
+    "SeLe4n/Kernel/Scheduler/Operations/Selection.lean": {
+      "chooseThreadEffectiveOnCore": 86,
+      "parkUnfundedHeadOnCore": 130
     },
     "SeLe4n/Model/Object/DerivationLinks.lean": {
-      "LinkField": 28
+      "LinkField": 36
     },
     "SeLe4n/Kernel/Capability/Invariant/Defs.lean": {
       "cdtLinksAgree": 111
     },
     "SeLe4n/Kernel/Capability/FrameFinalise.lean": {
-      "cspaceRevokeCdtFinalising": 3530
+      "cspaceRevokeCdtFinalising": 3016
     },
     "SeLe4n/Platform/Contract.lean": {
       "PlatformBinding": 186
@@ -215,36 +197,60 @@
       "resolveExtraCaps": 92
     },
     "SeLe4n/Kernel/InformationFlow/Policy.lean": {
-      "DomainFlowPolicy": 359
+      "DomainFlowPolicy": 360
     },
     "SeLe4n/Kernel/InformationFlow/Projection.lean": {
-      "ObservableState": 47
-    },
-    "SeLe4n/Kernel/Service/Registry.lean": {
-      "lookupServiceByRecordedRegistration": 277
+      "ObservableState": 46
     },
     "SeLe4n/Kernel/Architecture/Invariant.lean": {
       "proofLayerInvariantBundle": 214
     },
     "SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean": {
-      "endpointSendDualChecked": 32,
-      "cspaceMintChecked": 55,
-      "registerServiceChecked": 705
+      "endpointSendDualChecked": 31,
+      "cspaceMintChecked": 54,
+      "notificationSignalChecked": 578
     },
     "SeLe4n/Kernel/Scheduler/Operations/Core.lean": {
-      "schedule": 355,
-      "handleYield": 426,
-      "timerTick": 485
+      "scheduleEffectiveOnCore": 570,
+      "timerTickOnCore": 1703
     }
   },
-  "sourceAnchorRef": "b0d3c8fae3653204c37ea2d6f6d408b3cfefbae2",
-  "commitSha": "b0d3c8f",
-  "updatedAt": "2026-12-23T17:47:17.000Z",
+  "sourceAnchorRef": "3103848718e1ed48c6a5ddfc10a16e94a351f201",
+  "commitSha": "3103848",
+  "updatedAt": "2026-12-26T06:24:24.000Z",
   "sourceRepo": "swva-technologies/seLe4n",
   "sourceRef": "main",
   "metricsSource": "docs/codebase_map.json",
   "metricsScope": "production",
   "schemaVersion": "2.0.0",
-  "sourceDigest": "4574b479c2d90e40b7eb72a4da4b9e361d8184bd8a79cdfbe00798bf49cc6970",
-  "generatedAt": "2026-12-23T22:16:11.318Z"
+  "sourceDigest": "47a3897d7ad62d29cea31de30814155a4f852fbaa11655a78986db2624dce676",
+  "generatedAt": "2026-12-26T06:54:06.029Z",
+  "kernel": {
+    "imageRunId": 51908868583,
+    "imageBytes": 4412384,
+    "textBytes": 4340364,
+    "dataBytes": 66528,
+    "noloadBytes": 69887936,
+    "rustLines": 38809,
+    "rustCrates": [
+      {
+        "name": "sele4n-hal",
+        "lines": 35498
+      },
+      {
+        "name": "sele4n-lean-runtime",
+        "lines": 3311
+      }
+    ],
+    "asmLines": 375,
+    "asmFiles": 4,
+    "leanLines": 11708,
+    "leanDeclarations": 1560,
+    "leanModules": 272,
+    "leanInlinedLines": 11643,
+    "leanInlinedDeclarations": 1922,
+    "imageMiB": 4.21,
+    "textMiB": 4.14,
+    "codeLines": 50892
+  }
 }

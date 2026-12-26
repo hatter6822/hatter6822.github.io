@@ -701,6 +701,15 @@ export function validateTraceDataObject(data) {
     sc.steps.forEach((step, idx) => {
       const stp = `${sp}.steps[${idx}] (${step && step.traceTag})`;
       if (!isObject(step)) return;
+      // A core whose last scheduling point parked an unfunded head owes itself
+      // the decision behind it, and pokes itself as the entry returns
+      // (`perCoreRescheduleEntry`, `rescheduleEntryPokes`): nothing else runs
+      // on that core first, so its reschedule is the next step.
+      for (const co of state.cores || []) {
+        if (co && co.reschedulePending && !(step.kind === 'schedule' && (Number(step.core) || 0) === co.id)) {
+          errors.push(`${stp}: core ${co.id} owes itself a scheduling point (parkUnfundedHeadOnCore), so its reschedule comes next, not a ${step.kind} step`);
+        }
+      }
       if (step.kind === 'syscall' && isObject(step.syscall)) checkSyscallGates(step, state, stp, errors);
       else checkEntryStep(step, state, stp, errors);
       const ops = isObject(step.delta) && Array.isArray(step.delta.ops) ? step.delta.ops : [];

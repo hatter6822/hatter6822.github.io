@@ -43,10 +43,6 @@ const LIVE_KEYS = Object.freeze({
   niCrossCore: 'ni-cross-core',
   enforcementOps: 'enforcement-ops',
   enforcementOpsPerCore: 'enforcement-ops-per-core',
-  // The Execute-phase claim: how many syscalls have a frozen counterpart, read
-  // from the length `frozenOpCoverage_count` proves. Hand-written as 20 after
-  // the kernel's own count had fallen to 18.
-  frozenSyscalls: 'frozen-syscalls',
   // The revision every figure above was measured at. The footer shipped the
   // word "main" as its no-JS fallback, which names a moving branch on a page
   // whose statistics come from one pinned commit.
@@ -68,6 +64,43 @@ const LIVE_KEYS = Object.freeze({
  * itself. `scripts/lib/canonical-map.mjs` owns which subsystems exist.
  */
 const SUBSYSTEM_FIELDS = Object.freeze(['modules', 'theorems']);
+
+/**
+ * The kernel's own size, addressed as `kernel.<key>`: the image from the CI
+ * report beside it, and the lines of code linked into it. Each crate's share
+ * is `kernel.crate.<name>.lines`. The compiled Lean figures are present only
+ * once the image report names the reached declarations, so the markup that
+ * quotes them carries `data-live-when="kernel.lean-lines"` and the wording
+ * that stands in for them `data-live-unless="kernel.lean-lines"`: exactly one
+ * of the two is shown (`applyPresence`).
+ */
+export const KERNEL_LIVE_KEYS = Object.freeze({
+  imageMiB: 'kernel.image-mib',
+  imageBytes: 'kernel.image-bytes',
+  textMiB: 'kernel.text-mib',
+  codeLines: 'kernel.code-lines',
+  rustLines: 'kernel.rust-lines',
+  asmLines: 'kernel.asm-lines',
+  asmFiles: 'kernel.asm-files',
+  leanLines: 'kernel.lean-lines',
+  leanDeclarations: 'kernel.lean-declarations',
+  leanModules: 'kernel.lean-modules',
+  leanInlinedLines: 'kernel.lean-inlined-lines',
+  leanInlinedDeclarations: 'kernel.lean-inlined-declarations'
+});
+
+/** Where the image was measured: the kernel CI run its report came from. */
+const KERNEL_RUN_URL = 'https://github.com/swva-technologies/seLe4n/actions/runs/';
+
+/** `[liveKey, value]` for every kernel figure the snapshot carries. */
+export function kernelLiveValues(kernel) {
+  if (!kernel || typeof kernel !== 'object') return [];
+  const keyed = Object.entries(KERNEL_LIVE_KEYS).map(([field, liveKey]) => [liveKey, kernel[field]]);
+  for (const crate of Array.isArray(kernel.rustCrates) ? kernel.rustCrates : []) {
+    if (crate && /^[A-Za-z0-9_-]+$/.test(String(crate.name))) keyed.push([`kernel.crate.${crate.name}.lines`, crate.lines]);
+  }
+  return keyed;
+}
 
 function hasValue(value) {
   return value !== undefined && value !== null && value !== '';
@@ -110,6 +143,7 @@ function replaceLiveValues(text, data) {
   for (const [key, entry] of Object.entries(data?.subsystems ?? {})) {
     for (const field of SUBSYSTEM_FIELDS) keyed.push([`subsystem.${key}.${field}`, entry?.[field]]);
   }
+  keyed.push(...kernelLiveValues(data?.kernel));
 
   for (const [liveKey, value] of keyed) {
     if (!hasValue(value)) continue;
@@ -132,6 +166,15 @@ export function applyStaticValues(html, data) {
   if (!data || typeof data !== 'object') return html;
 
   let out = applySourceAnchors(replaceLiveValues(html, data), data.sourceAnchors, data.sourceAnchorRef);
+  out = applyPresence(out, data);
+
+  // The CI run the image figures were read from.
+  if (Number.isInteger(data?.kernel?.imageRunId) && data.kernel.imageRunId > 0) {
+    out = out.replace(
+      new RegExp(`(href="${escapeAttribute(KERNEL_RUN_URL)})\\d+(" data-live-href="kernel\\.image-run")`, 'g'),
+      `$1${data.kernel.imageRunId}$2`
+    );
+  }
 
   if (hasValue(data.version)) {
     out = out.replace(/("version":\s*")[^"]*(")/g, `$1${escapeReplacement(data.version)}$2`);
@@ -154,6 +197,21 @@ export function applyStaticValues(html, data) {
   }
 
   return out;
+}
+
+/**
+ * Show or hide the markup that depends on whether a figure is published:
+ * `data-live-when="key"` is shown only when the snapshot carries `key`,
+ * `data-live-unless="key"` only when it does not. The `hidden` attribute is
+ * written right after the marker, so the stamping is idempotent. Only kernel
+ * keys are addressable; any other key is left as written.
+ */
+function applyPresence(html, data) {
+  const present = new Set(kernelLiveValues(data?.kernel).filter(([, value]) => hasValue(value)).map(([key]) => key));
+  return html.replace(/ data-live-(when|unless)="(kernel\.[a-z0-9.-]+)"( hidden)?/g, (match, mode, key) => {
+    const show = mode === 'when' ? present.has(key) : !present.has(key);
+    return ` data-live-${mode}="${key}"${show ? '' : ' hidden'}`;
+  });
 }
 
 /**

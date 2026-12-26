@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { applyStaticValues, applyLocaleStaticValues, applySitemapValues } from './static-values.mjs';
+import { applyStaticValues, applyLocaleStaticValues, applySitemapValues, KERNEL_LIVE_KEYS, kernelLiveValues } from './static-values.mjs';
 import { collectSourceAnchors, labelIdentifier } from './source-anchors.mjs';
 
 const SAMPLE = [
@@ -192,6 +192,53 @@ test('every subsystem the snapshot carries has a span on the real page', async (
     assert.ok(Number.isInteger(data.subsystems?.[name]?.[field]),
       `index.html paints ${key} but data/site-data.json has no subsystems.${name}.${field}`);
   }
+});
+
+const KERNEL = {
+  imageRunId: 77, imageMiB: 4.34, imageBytes: 4551648, textMiB: 4.27, codeLines: 39177,
+  rustLines: 38802, asmLines: 375, asmFiles: 4,
+  rustCrates: [{ name: 'sele4n-hal', lines: 35491 }, { name: 'sele4n-lean-runtime', lines: 3311 }]
+};
+
+test('stamps the kernel figures, each crate\'s share and the CI run on both surfaces', () => {
+  const markup = '<b data-live="kernel.image-mib">0</b> <b data-live="kernel.image-bytes">0</b> <b data-live="kernel.crate.sele4n-hal.lines">0</b>';
+  assert.equal(applyStaticValues(markup, { kernel: KERNEL }),
+    '<b data-live="kernel.image-mib">4.34</b> <b data-live="kernel.image-bytes">4,551,648</b> <b data-live="kernel.crate.sele4n-hal.lines">35,491</b>');
+  assert.match(applyLocaleStaticValues(JSON.stringify({ t: markup }), { kernel: KERNEL }), /kernel\.image-bytes\\">4,551,648</);
+  const link = '<a href="https://github.com/swva-technologies/seLe4n/actions/runs/0" data-live-href="kernel.image-run">x</a>';
+  assert.match(applyStaticValues(link, { kernel: KERNEL }), /actions\/runs\/77" data-live-href/);
+});
+
+test('shows exactly one of the compiled-Lean wording and its stand-in, and stays idempotent', () => {
+  const markup = '<p data-live-when="kernel.lean-lines">a</p><p data-live-unless="kernel.lean-lines">b</p>';
+  const without = applyStaticValues(markup, { kernel: KERNEL });
+  assert.equal(without, '<p data-live-when="kernel.lean-lines" hidden>a</p><p data-live-unless="kernel.lean-lines">b</p>');
+  assert.equal(applyStaticValues(without, { kernel: KERNEL }), without);
+  const withLean = applyStaticValues(without, { kernel: { ...KERNEL, leanLines: 40000 } });
+  assert.equal(withLean, '<p data-live-when="kernel.lean-lines">a</p><p data-live-unless="kernel.lean-lines" hidden>b</p>');
+  // Only kernel keys are addressable: anything else is left as written.
+  assert.equal(applyStaticValues('<p data-live-when="theorems">x</p>', { kernel: KERNEL }), '<p data-live-when="theorems">x</p>');
+});
+
+test('site.js hydrates the same kernel keys static-values stamps', async () => {
+  const site = await readFile(new URL('../../assets/js/site.js', import.meta.url), 'utf8');
+  const block = /var KERNEL_LIVE_KEYS = \{([^}]*)\}/.exec(site);
+  assert.ok(block, 'site.js declares KERNEL_LIVE_KEYS');
+  const parsed = Object.fromEntries([...block[1].matchAll(/(\w+): "([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(parsed, { ...KERNEL_LIVE_KEYS });
+});
+
+test('every kernel span on the real page is one the snapshot can fill, and every kernel crate has one', async () => {
+  const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
+  const data = JSON.parse(await readFile(new URL('../../data/site-data.json', import.meta.url), 'utf8'));
+  const known = new Set(kernelLiveValues(data.kernel).map(([key]) => key));
+  for (const [, key] of html.matchAll(/data-live(?:-when|-unless)?="(kernel\.[^"]+)"/g)) {
+    assert.ok(known.has(key), `index.html names ${key}, which no kernel field maps to`);
+  }
+  for (const crate of data.kernel.rustCrates) {
+    assert.ok(html.includes(`data-live="kernel.crate.${crate.name}.lines"`), `the snapshot links ${crate.name} into the image, and the page does not say so`);
+  }
+  assert.match(html, new RegExp(`actions/runs/${data.kernel.imageRunId}" data-live-href="kernel\\.image-run"`), 'the CI run link names the snapshot\'s run');
 });
 
 test('every line anchor on the real page is one the snapshot resolved', async () => {

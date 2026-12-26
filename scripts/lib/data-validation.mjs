@@ -1,4 +1,5 @@
 import { SITE_SUBSYSTEMS, subsystemNamespaces } from './canonical-map.mjs';
+import { kernelBlockErrors } from './kernel-size.mjs';
 
 function isObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
@@ -111,7 +112,7 @@ function validateRustInventory(rust, files) {
     if (typeof crate.manifest !== 'string' || !crate.manifest.trim()) errors.push(`${label}.manifest must be a non-empty string`);
     else if (knownFiles.size && !knownFiles.has(crate.manifest)) errors.push(`${label}.manifest ${crate.manifest} is not in files[]`);
 
-    for (const key of ['sourceFiles', 'lines', 'items', 'publicItems', 'testItems']) {
+    for (const key of ['sourceFiles', 'lines', 'codeLines', 'testCodeLines', 'items', 'publicItems', 'testItems']) {
       if (!isNonNegativeInteger(crate[key])) errors.push(`${label}.${key} must be a non-negative integer`);
     }
     if (typeof crate.deniesUnsafe !== 'boolean') errors.push(`${label}.deniesUnsafe must be a boolean`);
@@ -156,6 +157,8 @@ function validateRustInventory(rust, files) {
     let publicTotal = 0;
     let testTotal = 0;
     let lineTotal = 0;
+    let codeLineTotal = 0;
+    let testCodeLineTotal = 0;
     const unsafeTotal = { fns: 0, impls: 0, blocks: 0 };
     const testUnsafeTotal = { fns: 0, impls: 0, blocks: 0 };
     crate.files.forEach((file, fileIndex) => {
@@ -194,7 +197,7 @@ function validateRustInventory(rust, files) {
       if (file.targetName !== undefined && file.role === 'module') {
         errors.push(`${fileLabel}.targetName is set on a module, which is no Cargo target`);
       }
-      for (const key of ['lines', 'productionItems', 'publicItems', 'testItems']) {
+      for (const key of ['lines', 'codeLines', 'testCodeLines', 'productionItems', 'publicItems', 'testItems']) {
         if (!isNonNegativeInteger(file[key])) errors.push(`${fileLabel}.${key} must be a non-negative integer`);
       }
       for (const key of ['unsafe', 'testUnsafe']) {
@@ -241,6 +244,14 @@ function validateRustInventory(rust, files) {
       publicTotal += isNonNegativeInteger(file.publicItems) ? file.publicItems : 0;
       testTotal += isNonNegativeInteger(file.testItems) ? file.testItems : 0;
       lineTotal += isNonNegativeInteger(file.lines) ? file.lines : 0;
+      codeLineTotal += isNonNegativeInteger(file.codeLines) ? file.codeLines : 0;
+      testCodeLineTotal += isNonNegativeInteger(file.testCodeLines) ? file.testCodeLines : 0;
+      // A code line is a physical line; the two counters split the lines that
+      // carry code between production and test, so they cannot exceed it.
+      if (isNonNegativeInteger(file.lines) && isNonNegativeInteger(file.codeLines) && isNonNegativeInteger(file.testCodeLines)
+        && file.codeLines + file.testCodeLines > file.lines) {
+        errors.push(`${fileLabel} counts ${file.codeLines + file.testCodeLines} code line(s) in ${file.lines} physical line(s)`);
+      }
       if (isUnsafeCounts(file.unsafe)) for (const key of UNSAFE_COUNTERS) unsafeTotal[key] += file.unsafe[key];
       if (isUnsafeCounts(file.testUnsafe)) for (const key of UNSAFE_COUNTERS) testUnsafeTotal[key] += file.testUnsafe[key];
     });
@@ -249,6 +260,8 @@ function validateRustInventory(rust, files) {
     if (isNonNegativeInteger(crate.publicItems) && crate.publicItems !== publicTotal) errors.push(`${label}.publicItems says ${crate.publicItems} but files sum to ${publicTotal}`);
     if (isNonNegativeInteger(crate.testItems) && crate.testItems !== testTotal) errors.push(`${label}.testItems says ${crate.testItems} but files sum to ${testTotal}`);
     if (isNonNegativeInteger(crate.lines) && crate.lines !== lineTotal) errors.push(`${label}.lines says ${crate.lines} but files sum to ${lineTotal}`);
+    if (isNonNegativeInteger(crate.codeLines) && crate.codeLines !== codeLineTotal) errors.push(`${label}.codeLines says ${crate.codeLines} but files sum to ${codeLineTotal}`);
+    if (isNonNegativeInteger(crate.testCodeLines) && crate.testCodeLines !== testCodeLineTotal) errors.push(`${label}.testCodeLines says ${crate.testCodeLines} but files sum to ${testCodeLineTotal}`);
     if (isUnsafeCounts(crate.unsafe)) {
       for (const key of UNSAFE_COUNTERS) {
         if (crate.unsafe[key] !== unsafeTotal[key]) errors.push(`${label}.unsafe.${key} says ${crate.unsafe[key]} but files sum to ${unsafeTotal[key]}`);
@@ -297,7 +310,7 @@ export function validateSiteDataObject(data) {
     'schemaVersion', 'sourceDigest'
   ];
   const requiredNumber = ['modules', 'theorems', 'syscalls', 'externs', 'scripts', 'docs', 'admitted',
-    'niSteps', 'niCrossCore', 'enforcementOps', 'enforcementOpsPerCore', 'frozenSyscalls'];
+    'niSteps', 'niCrossCore', 'enforcementOps', 'enforcementOpsPerCore'];
 
   for (const key of requiredString) {
     if (typeof data[key] !== 'string') errors.push(`site-data.json: expected string at ${key}`);
@@ -359,6 +372,7 @@ export function validateSiteDataObject(data) {
 
   errors.push(...subsystemErrors(data.subsystems));
   errors.push(...sourceAnchorErrors(data.sourceAnchors));
+  errors.push(...kernelBlockErrors(data.kernel));
 
   // The revision the anchor lines were resolved against, written into every
   // anchored href. A branch name here would put a line number on a moving

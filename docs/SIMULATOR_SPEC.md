@@ -129,8 +129,8 @@ on the same folded state and the same step. `assets/js/run-scenes.js` draws them
 | Scene | Offered when | What it draws |
 |-------|--------------|---------------|
 | **Kernel path** (`path`) | the scenario has a syscall, a tick, a reschedule or an interrupt | For a syscall: the trap; the register file as the kernel decodes it (x0 CPtr, x1 `MessageInfo`, x2–x5 message words, x6 the reply capability where a receive names one, x7 the seL4 syscall and the operation it selects, words past x5 from the IPC buffer); x1 bit by bit at the positions `MessageInfo.encode` uses (length 0–6, extraCaps 7–8, capsUnwrapped 9–11, label 12–63); x0 walked through all 64 bits from the caller's CSpace root capability (`resolveAddressBits`), each level's guard read from the capability that names the CNode and then its radix bits, to the capability it lands on with its rights, or to the lookup fault that stops the walk (a guard of more than eight bits is drawn as one block naming its width and value); the extra capabilities the IPC buffer names, which the kernel looks up before the invocation decodes; **every gate in the order the kernel runs it** (`entry → decode → lookup → type → rights`, then the arm's own `args` and `flow` in the arm's order, then `operation`), each passed, failed with its `KernelError`, or not reached; the outcome. For a tick, a reschedule or an interrupt: that entry's own mechanism, as the engine computes it. |
-| **IPC** (`ipc`) | the state has an endpoint or a notification | Threads with their IPC state; endpoints with their send and receive queues in FIFO order; notifications with the pending badge word and waiters; reply objects and the caller each holds. Below, what this step moved: the message (words, label, badge) from sender through the object to receiver, any capability transferred with it and where it was installed, and each thread's state transition before → after. |
-| **Scheduler** (`scheduler`) | always | The kernel clock. Per core: the thread on the CPU, the run queue as priority buckets (highest first, FIFO within), each entry's eligibility (no budget, wrong domain) and the thread the core would pick now with the rule that picks it; the core's release queue in release order. Then every scheduling context: budget per period, the most refills it can hold (`refillLimit`), the head refill as budget cells and each pending refill with its release time. A scheduling context carries no priority, deadline or domain, as in seL4-MCS; a thread's own deadline breaks ties within a priority. |
+| **IPC** (`ipc`) | the state has an endpoint or a notification | Threads with their IPC state; endpoints with their one wait ring, senders or receivers by the endpoint's side bit, in priority order (first come within a priority); notifications with their ring of waiters in the same order; notifications with the pending badge word and waiters; reply objects and the caller each holds. Below, what this step moved: the message (words, label, badge) from sender through the object to receiver, any capability transferred with it and where it was installed, and each thread's state transition before → after. |
+| **Scheduler** (`scheduler`) | always | The kernel clock. Per core: the thread on the CPU, the run queue as priority buckets (highest first, FIFO within), each entry's reason (the head the core runs, an unfunded head it would park, behind the head, a lower priority, another domain) and the thread the core would pick now, the head of the active domain's highest non-empty queue; whether the core owes itself a scheduling point; the core's release queue in release order. Then every scheduling context: budget per period, the most refills it can hold (`refillLimit`), the head refill as budget cells and each pending refill with its release time. A scheduling context carries no priority or domain, as in seL4-MCS, and since kernel 0.37.198 nothing carries a deadline. |
 | **CSpace** (`cspace`) | the state has a CNode | Each CNode's occupied slots with kind, target, rights and badge, and its geometry (radix bits and slot count; the guard belongs to the capability that names the CNode, not to the CNode). The derivation tree drawn as a tree, each node labelled with how it was derived (minted, copied, retyped, transferred); what a delete or revoke removed is drawn struck through in the "before" reading and marked in "after". |
 | **Memory** (`memory`) | the state has an untyped region or an address space | Each untyped region to scale with an address axis; carved children at their offsets; the gap an aligned carve skipped, hatched; the **free index of each untyped capability** (the free index is the capability's, not the region's); the request a refused retype made. Each address space: virtual address → frame, R/W/X, and whether the translation is cached in the TLB; a refused W+X request drawn as a rejected row that is never stored. |
 | **Information flow** (`infoflow`) | the state has at least two labels | The four-point label lattice (confidentiality × integrity) with every flow `securityFlowsTo` admits between the labels present, each label's carriers, the flows this step asked the policy about with the two conjuncts spelled out (confidentiality does not fall; destination at least as trusted), and the declassification audit log. |
@@ -265,9 +265,9 @@ cited for every step were about single-core reference functions (`endpointCall`,
   is empty for the boot step and for a refused step.
 - `checkProofCoverage` (§4.8) holds every entry to the kernel's own call graph.
 
-Eighteen entries ship. Seventeen have an executable mirror in `checkState`;
+Seventeen entries ship. Sixteen have an executable mirror in `checkState`;
 `auditLogBounded` has none (the engine does not model a capacity). Two entries
-(`blockedNotRunnable`, `notificationWaiters`) state in `scope` that the theorem naming
+(`blockedNotRunnable`, `waitRings`) state in `scope` that the theorem naming
 their predicate is about the reference operation, and that no per-core theorem for it
 exists at this revision.
 
@@ -284,7 +284,7 @@ rejected as a v3 field.
 {
   "time": 0,                                             // kernel ticks; only the boot core advances it
   "cores": [ { "id", "current", "domain" } ],
-  "threads": [ { "id", "name", "priority", "domain", "core", "ipc": { "state", "object"?, "replyTo"? },
+  "threads": [ { "id", "name", "priority", "domain", "core", "ipc": { "state", "object"? },
                  "timeSlice"?, "sc"?, "cspaceRoot", "label", "recvSlot"?, "msg"?, "pendingReply"?, "replyObject"? } ],
   "runQueues": { "<core>": [ { "thread", "prio" } ] },   // insertion order; buckets are derived
   "releaseQueues": { "<core>": [ "<schedContextId>" ] }, // sorted by release time
@@ -354,7 +354,7 @@ seL4 checks no right for has no `rights` stage.
 
 | Group | Ops |
 |-------|-----|
-| Scheduling | `dispatch`, `deschedule`, `enqueue` |
+| Scheduling | `dispatch`, `deschedule`, `enqueue`, `park`, `settle` |
 | Threads and IPC | `threadPatch`, `message`, `epEnqueue`, `epPopHead`, `ntfnEnqueue`, `ntfnPopHead`, `ntfnPatch`, `replyPatch` |
 | Time and budgets | `clockTick`, `scCharge`, `scRelease` |
 | Interrupts | `irqPatch` |
@@ -368,9 +368,20 @@ charges one tick through `SchedContext.chargeBudget`'s algebra, `scRelease` rele
 the head refill that is due, `untypedCarve` places the child at the aligned free index.
 The fold does the arithmetic, so a trace cannot record a wrong number.
 
+`park` takes a queued thread off its core's queue and raises the core's
+`reschedulePending`, as `parkUnfundedHeadOnCore` does when the head of the
+active domain's highest queue has no budget; `settle` lowers a raised flag on a
+core with nothing to park, and `dispatch` lowers it too. A core whose flag is up
+owes itself a scheduling point (`rescheduleEntryPokes`), so the validator
+requires the next step to be that core's `schedule` step.
+
 `capDelete` splices the slot out of the derivation tree, its children taking its place
 (`cdtSplice`); `capRevoke` removes a capability's derivations and keeps the capability.
-Endpoint and notification queues are FIFO: the pop ops throw on anything but the head.
+Endpoint and notification queues are wait rings through the TCBs, held by priority and
+first come within a priority (`WaitRing.insertByPriority`): the enqueue ops place the
+thread behind every waiter of its priority or higher, and the pop ops throw on anything
+but the head. An endpoint is one ring and a side bit (`Endpoint.receiversWait`), which
+the state reads as `send` or `recv`, so at most one of the two is non-empty.
 Ops retired in earlier versions (`setCurrent`, `rqInsert`, `rqRemove`, `epDequeue`,
 `notifPatch`, `cdt*`, `untypedRetype`, `untypedRevoke`, `ifPolicyAdd`, `ifPolicyRemove`,
 `servicePatch`, `scPatch`) are rejected by name, and v5 drops `untypedReset`: the kernel
@@ -401,7 +412,7 @@ and third on the bundle and cross-checks every stamped line against `map-data.js
 | words past x5 | `readsOverflow` | `syscallReadsOverflow` |
 | whether the arm gates the flow, and what a denial answers | `flowGated`, `flowDeniedError` | the arms of `dispatchSyscallChecked` |
 | a flow check's answer, one way or two | `flowsTo`, `flowGateTwoWay`, `flowGateAdmits` | `securityFlowsTo`, `twoWayLabelGate` |
-| every dispatch | `selectOnCore` | `chooseBestInBucketEffective` |
+| every dispatch | `selectOnCore` | `chooseThreadEffectiveOnCore`, `parkUnfundedHeadOnCore` |
 | a reschedule, whole | `rescheduleOps` | `handleRescheduleOnCoreState` |
 | a timer tick, whole | `timerTickOps` | `timerTickOnCore` and the refill algebra in `SchedContext/Budget.lean` |
 | a yield, whole | `yieldOps` | `yieldOnCore`, `sliceExpireOnCore` |
@@ -481,8 +492,8 @@ The rest of WS-SX through `be56795` (0.37.113) moved it again (schema v5):
   reply-receive), the notification wait and bind, and the label gates in front of the
   scheduling-context bind and the ASID-pool assign admit only equal labels
   (`twoWayLabelGate`, `securityFlowsTo` both ways, `twoWayLabelGate_iff_eq`). A signal,
-  a reply, the CNode operations and the service arms still ask one way. `FLOW_GATED` is
-  sixteen syscalls.
+  a reply and the CNode operations still ask one way. `FLOW_GATED` is
+  thirteen syscalls since kernel 0.37.198 deleted the service registry's three arms.
 - **ASID pools.** `asidControlMakePool` (label 53, on an ASID-control capability) and
   `asidPoolAssign` (label 54, on an ASID-pool capability) are new operations with new
   capability kinds; no scenario runs them yet.
@@ -547,7 +558,7 @@ trace and to drive the sandbox. Known differences from the Lean predicates:
 - `runQueueUnique` and `queueCurrentConsistent` check across all cores, which is
   stronger than the per-core predicates they are named for (the kernel gets the
   cross-core half from the TCB's own run-queue links).
-- `dualQueue` also checks that a queued thread's IPC state names the queue it is in.
+- `waitRings` checks each ring's members, side, priority order and that no thread waits on two, over the state's lists rather than the TCB link words.
 - `currentThreadValid` checks that the running thread exists; that a blocked thread is
   not running is `blockedNotRunnable`'s.
 - `auditLogBounded` has no mirror.

@@ -4,7 +4,7 @@ Static site for **seLe4n**, including a marketing homepage and an interactive ar
 
 ## Current website release
 
-- Website version: `0.38.3`
+- Website version: `0.39.0`
 - Lean toolchain target: `4.28.0`
 
 ## Repository layout
@@ -107,6 +107,7 @@ node scripts/lib/data-validation.test.mjs
 node scripts/lib/map-runtime.test.mjs
 node scripts/lib/map-toolbar.test.mjs
 node scripts/lib/trace-analysis.test.mjs
+node scripts/lib/kernel-size.test.mjs
 node scripts/lib/run-runtime.test.mjs
 node scripts/lib/csp-html.test.mjs
 node scripts/lib/static-values.test.mjs
@@ -277,7 +278,7 @@ each flow check recomputed from the labels, and the declassification audit log �
 declassification is an audited release, never an edit to the policy). Beside the stage, an inspector explains
 the step; below it, a **security guarantees** band (eleven properties, each with its
 statement, scope caveat and theorems, the step's own highlighted) and a **kernel
-invariants** catalogue (eighteen invariants, each with its predicate, the preservation
+invariants** catalogue (seventeen invariants, each with its predicate, the preservation
 theorems that cover the current transition and — labelled as a test, not a proof — the harness's runtime check). An
 opt-in, clearly-labeled **sandbox** offers eight perturbations of the state (a thread
 queued twice, W+X mapping, a stale TLB entry, an overspent budget, overlapping objects,

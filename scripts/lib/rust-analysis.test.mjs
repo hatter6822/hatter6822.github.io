@@ -431,10 +431,44 @@ test('scanRustSource treats an integration-test file as test code throughout', (
   assert.deepEqual(scan.testUnsafe, { fns: 0, impls: 0, blocks: 1 });
 });
 
+test('scanRustSource splits code lines between production and test by the unsafe counters\' attribution', () => {
+  const scan = scanRustSource([
+    '//! Crate docs are no code.',
+    '/* a block comment',
+    '   over two lines */',
+    'pub fn entry() {',
+    '    work(); // trailing comment',
+    '}',
+    '',
+    '#[cfg(test)]',
+    'mod tests {',
+    '    #[test]',
+    '    fn roundtrip() {}',
+    '}',
+    '#[cfg(not(test))]',
+    'fn production_only() {}',
+    '#[cfg_attr(',
+    '    test,',
+    '    allow(dead_code)',
+    ')]',
+    'fn kept() {}'
+  ].join('\n'));
+  // entry (3), production_only + its attribute (2), the multi-line cfg_attr
+  // (4) and kept (1); the test module and its attribute are test code (5).
+  assert.equal(scan.codeLines, 10);
+  assert.equal(scan.testCodeLines, 5);
+  assert.equal(scan.codeLines + scan.testCodeLines + 4, scan.lines, 'blank and comment-only lines are neither');
+
+  const whole = scanRustSource('fn helper() {}\n\nfn other() {}\n', { testFile: true });
+  assert.equal(whole.codeLines, 0, 'a test file has no production lines');
+  assert.equal(whole.testCodeLines, 2);
+});
+
 test('scanRustSource handles empty and non-string input', () => {
   assert.deepEqual(scanRustSource(''), {
     items: [], productionItems: 0, publicItems: 0, testItems: 0,
-    unsafe: { fns: 0, impls: 0, blocks: 0 }, testUnsafe: { fns: 0, impls: 0, blocks: 0 }, lines: 0
+    unsafe: { fns: 0, impls: 0, blocks: 0 }, testUnsafe: { fns: 0, impls: 0, blocks: 0 }, lines: 0,
+    codeLines: 0, testCodeLines: 0
   });
   assert.deepEqual(scanRustSource(null).items, []);
   assert.deepEqual(scanRustSource(undefined).items, []);

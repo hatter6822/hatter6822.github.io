@@ -85,6 +85,52 @@
     }
   }
 
+  /**
+   * Hydrate the kernel's own size: `kernel.<key>` figures, each crate's
+   * `kernel.crate.<name>.lines`, and the markup that depends on whether the
+   * compiled Lean figures are published (`data-live-when` / `data-live-unless`).
+   * The keys are scripts/lib/static-values.mjs's KERNEL_LIVE_KEYS, which stamps
+   * the same spans and the same `hidden` attributes into the markup.
+   */
+  var KERNEL_LIVE_KEYS = {
+    imageMiB: "kernel.image-mib",
+    imageBytes: "kernel.image-bytes",
+    textMiB: "kernel.text-mib",
+    codeLines: "kernel.code-lines",
+    rustLines: "kernel.rust-lines",
+    asmLines: "kernel.asm-lines",
+    asmFiles: "kernel.asm-files",
+    leanLines: "kernel.lean-lines",
+    leanDeclarations: "kernel.lean-declarations",
+    leanModules: "kernel.lean-modules",
+    leanInlinedLines: "kernel.lean-inlined-lines",
+    leanInlinedDeclarations: "kernel.lean-inlined-declarations"
+  };
+
+  function updateKernel(kernel) {
+    if (!kernel || typeof kernel !== "object") return;
+    var present = Object.create(null);
+    for (var field in KERNEL_LIVE_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(KERNEL_LIVE_KEYS, field)) continue;
+      var value = kernel[field];
+      update(KERNEL_LIVE_KEYS[field], value);
+      if (value !== undefined && value !== null && value !== "") present[KERNEL_LIVE_KEYS[field]] = true;
+    }
+    var crates = Array.isArray(kernel.rustCrates) ? kernel.rustCrates : [];
+    for (var i = 0; i < crates.length; i++) {
+      // The name is spliced into an attribute selector.
+      if (crates[i] && /^[A-Za-z0-9_-]+$/.test(String(crates[i].name))) update("kernel.crate." + crates[i].name + ".lines", crates[i].lines);
+    }
+    var gated = document.querySelectorAll("[data-live-when], [data-live-unless]");
+    for (var j = 0; j < gated.length; j++) {
+      var when = gated[j].getAttribute("data-live-when");
+      var key = when !== null ? when : gated[j].getAttribute("data-live-unless");
+      if (!/^kernel\./.test(String(key))) continue;
+      var show = when !== null ? !!present[key] : !present[key];
+      if (gated[j].hidden === show) gated[j].hidden = !show;
+    }
+  }
+
   function updateMetadata(data) {
     if (!data.theorems) return;
 
@@ -118,12 +164,12 @@
     update("ni-cross-core", data.niCrossCore);
     update("enforcement-ops", data.enforcementOps);
     update("enforcement-ops-per-core", data.enforcementOpsPerCore);
-    update("frozen-syscalls", data.frozenSyscalls);
     update("scripts", data.scripts);
     update("docs", data.docs);
     update("admitted", data.admitted);
     update("commit-sha", data.commitSha);
     updateSubsystems(data.subsystems);
+    updateKernel(data.kernel);
 
     if (data.updatedAt) {
       var updatedDate = new Date(data.updatedAt);
@@ -173,11 +219,11 @@
       niCrossCore: data.niCrossCore,
       enforcementOps: data.enforcementOps,
       enforcementOpsPerCore: data.enforcementOpsPerCore,
-      frozenSyscalls: data.frozenSyscalls,
       scripts: data.scripts,
       docs: data.docs,
       admitted: data.admitted,
       subsystems: data.subsystems,
+      kernel: data.kernel,
       commitSha: data.commitSha,
       updatedAt: data.updatedAt
     };

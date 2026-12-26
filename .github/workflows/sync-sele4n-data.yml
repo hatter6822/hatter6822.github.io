@@ -44,9 +44,17 @@ jobs:
       # re-derive any metric itself — the previous inline-bash version of this
       # workflow drifted from the pipeline (different module filters, LOC
       # estimation, theorem grep), and the three scripts that replaced it
-      # drifted from each other, syncing at different commits. sync-upstream.mjs
-      # uses the git protocol only, so it needs no token.
+      # drifted from each other, syncing at different commits.
+      #
+      # The kernel image's size comes from the kernel CI's artifact at the
+      # snapshot's commit, and GitHub serves artifacts only to an authenticated
+      # caller, so this step is handed the job's token. sync-upstream.mjs reads
+      # it once, removes it from its environment before it spawns anything
+      # (git, unzip), and sends it only to api.github.com, never to the storage
+      # host the download redirects to. It writes nothing to disk with it.
       - name: Refresh bundled data snapshots
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/sync-upstream.mjs
 
       # index.html and every locale bundle embed literal copies of the
