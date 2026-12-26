@@ -360,8 +360,8 @@ test('siteDeclarationNames lists the declared name and widens only collisions', 
     { kind: 'def', name: 'ipcInvariant', full_name: 'SeLe4n.Kernel.ipcInvariant', line: 868 },
     { kind: 'theorem', name: 'ipcInvariant', full_name: 'SeLe4n.Kernel.ipcInvariantFull.ipcInvariant', line: 6223 },
     { kind: 'theorem', name: 'ipcInvariant', full_name: 'SeLe4n.Kernel.ipcInvariantCore.ipcInvariant', line: 6329 },
-    { kind: 'theorem', name: 'RHTable.get?_zero', full_name: 'SeLe4n.RHTable.get?_zero', line: 9 }
-  ]), ['ipcInvariant', 'ipcInvariantFull.ipcInvariant', 'ipcInvariantCore.ipcInvariant', 'RHTable.get?_zero']);
+    { kind: 'theorem', name: 'ObjectStore.get?_zero', full_name: 'SeLe4n.ObjectStore.get?_zero', line: 9 }
+  ]), ['ipcInvariant', 'ipcInvariantFull.ipcInvariant', 'ipcInvariantCore.ipcInvariant', 'ObjectStore.get?_zero']);
 
   // Two at the same depth are both widened; an anonymous one is `<kind@Lline>`.
   assert.deepEqual(siteDeclarationNames([

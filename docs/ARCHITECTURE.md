@@ -386,18 +386,15 @@ The upstream seLe4n codebase has undergone significant architectural changes now
 > `data/site-data.json`, projected by `scripts/sync-upstream.mjs` from the
 > canonical artifact and stamped onto the page; read them there.
 
-### Robin Hood hash map subsystem
+### Robin Hood hash map subsystem (retired)
 
-A fully verified Robin Hood hash table implementation (`SeLe4n/Kernel/RobinHood/`) serves as the algebraic foundation for all kernel hash-based data structures. 8 modules, 186 theorems:
-
-- **Core** (`Core.lean`): `RHTable` data type with O(1) amortized insert, lookup, erase, and resize. 10 theorems including `insertLoop_preserves_len` and `RHTable.empty_wf`.
-- **Bridge** (`Bridge.lean`): 46 theorems connecting the implementation to `HashMap`-compatible semantics (`getElem?_insert_self`, `getElem?_erase_self`, `mem_iff_isSome_getElem?`).
-- **Set** (`Set.lean`): `RHSet` verified hash set — a newtype wrapper around `RHTable κ Unit` replacing `Std.HashSet` for state-persistent set fields. 15 theorems.
-- **Invariant/Defs**: Well-formedness definitions and 7 foundational theorems.
-- **Invariant/Lookup**: 44 lookup correctness theorems including `getLoop_none_of_absent` and `findLoop_some_has_key`.
-- **Invariant/Preservation**: 64 preservation proofs including `insertLoop_countOccupied` and `backshiftLoop_countOccupied`.
-
-Imported by `Model.Object.Types` — the entire kernel object type system builds on verified hash operations.
+seLe4n 0.37.198 deletes the Robin Hood hash table library
+(`SeLe4n/Kernel/RobinHood/`, `SeLe4n/Model/TableToList.lean`). No kernel
+state used it by then: the object store is an array indexed by object id,
+VSpace mappings live in the translation tables (walked and written in place),
+the ASID pools are word arrays, and the capability derivation tree is linked
+through the slots, as in seL4's mapping database. The site carries no Robin
+Hood layer, card or figure.
 
 ### Architecture layer expansion (31 files, 1,019 theorems)
 
@@ -418,7 +415,7 @@ Subsystems have been decomposed into focused sub-modules:
 
 ### Object model split
 
-`Model/Object.lean` split into `Object/Types.lean` (type definitions importing RobinHood) and `Object/Structures.lean` (structural operations).
+`Model/Object.lean` split into `Object/Types.lean` (type definitions) and `Object/Structures.lean` (structural operations).
 
 ### In-Lean testing framework
 
@@ -2320,3 +2317,19 @@ registry off the page entirely: the feature card, the comparison row, the
 architecture block and card, the API table's three service operations, the
 source tree entry and the `service` entry of `SITE_SUBSYSTEMS`, with the
 simulator's `FLOW_GATED` dropping the three service operations.
+
+## The Robin Hood library is gone (0.38.3)
+
+seLe4n 0.37.198 deletes its Robin Hood hash table library. The landing page
+loses the architecture diagram's Robin Hood block, the Robin Hood architecture
+card, the Robin Hood feature card and the source-tree entry; the comparison
+row and the "O(1) Everywhere" card now say what the kernel uses (flat arrays
+indexed by id, the translation tables, links through the TCBs and slots), and
+the four `robin-hood*` entries leave `SITE_SUBSYSTEMS`.
+
+The bundled snapshot stays at `b0d3c8f`: a full resync at the deleting
+commit also needs the frozen-phase, service-registry and scheduler changes
+that landed upstream alongside it (`frozenOpCoverage_count` no longer
+exists, so the sync stops on `frozenSyscalls`), and that is a separate
+change. The Robin Hood subsystem figures and the `RobinHood/Core.lean`
+anchor were dropped from `data/site-data.json` with the spans that read them.

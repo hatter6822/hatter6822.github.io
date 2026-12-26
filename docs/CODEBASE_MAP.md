@@ -1,6 +1,6 @@
 # Codebase Map: End-to-End Guide
 
-> Documentation baseline: website release **0.38.2**.
+> Documentation baseline: website release **0.38.3**.
 
 ## Purpose
 The map page provides a single operational and proof-aware architecture view of the `seLe4n` codebase. It combines:
@@ -448,7 +448,7 @@ Declaration search suggestions are rendered with distinct styling (italic text, 
 
 > **Historical snapshot.** The counts in this section were typed in at the
 > 303-module snapshot and are kept as history. At kernel 0.36.41 the corpus is
-> 345 modules, Robin Hood carries 193 theorems, IPC 69 files, Architecture 41
+> 345 modules, IPC 69 files, Architecture 41
 > and Capability 315 theorems. Read current figures from `data/site-data.json`
 > (`modules`, `subsystems`) — the pipeline projects them and the landing page
 > stamps them; this page does not restate them.
@@ -465,7 +465,6 @@ eight `SeLe4n.Testing.*` framework modules are outside it):
 
 Key structural features visible in the map:
 
-- **Robin Hood** (`SeLe4n.Kernel.RobinHood.*`): 8 modules, 186 theorems — verified hash map foundation imported by `Model.Object.Types`.
 - **Deep IPC modularization**: 52 files covering DualQueue/{Core, Transport, WithCaps}, Operations/{CapTransfer, Donation, Endpoint, NotificationBind, SchedulerLemmas, Timeout}, Invariant/{Structural, EndpointPreservation, NotificationPreservation, CallReplyRecv, Defs, PerCore}, and an 18-module CrossCore/ suite.
 - **Architecture expansion**: 31 files including RegisterDecode, SyscallArgDecode, TlbModel, VSpaceInvariant alongside the existing VSpace/VSpaceBackend/Adapter triad.
 - **Capability invariant decomposition**: Authority, Defs, PerCore, and a six-module Preservation/ tree with 203 total theorems.
