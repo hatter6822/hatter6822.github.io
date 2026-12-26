@@ -302,7 +302,7 @@ export const ENGINE_TABLE_SOURCES = Object.freeze({
 
 /**
  * The operation `enforcementBoundary` lists as `.policyGated` for each syscall
- * whose arm a policy decides: the thirteen the engine calls flow-gated, and
+ * whose arm a policy decides: the flow-gated syscalls the engine names, and
  * the two declassifications, which the same table lists because their policy
  * decides them too (they proceed only where the lattice denies). The names are
  * the kernel's; one that is renamed, added or dropped there fails the sync
@@ -319,9 +319,6 @@ export const POLICY_GATED_OPERATIONS = Object.freeze({
   cspaceMint: 'cspaceMintChecked',
   cspaceCopy: 'cspaceCopyChecked',
   cspaceMove: 'cspaceMoveChecked',
-  serviceRegister: 'registerServiceChecked',
-  serviceQuery: 'lookupServiceChecked',
-  serviceRevoke: 'revokeServiceChecked',
   notificationSignal: 'notificationSignalChecked',
   notificationWait: 'notificationWaitChecked',
   // v0.37.37: the bind joins only equal labels, a policy-gated operation.
@@ -376,7 +373,7 @@ export function dispatchArms(body) {
 /** The engine's capability kind for a kernel `KernelObjectType`. */
 const OBJECT_KIND_NAMES = { vspaceRoot: 'vspace' };
 /** The engine's capability kind for a non-object `CapTarget` constructor. */
-const TARGET_KIND_NAMES = { replyCap: 'reply', auditTrail: 'auditTrail', schedControl: 'schedControl', irqControl: 'irqControl', serviceRegistry: 'serviceRegistry', irqHandler: 'irqHandler', asidControl: 'asidControl', asidPool: 'asidPool' };
+const TARGET_KIND_NAMES = { replyCap: 'reply', auditTrail: 'auditTrail', schedControl: 'schedControl', irqControl: 'irqControl', irqHandler: 'irqHandler', asidControl: 'asidControl', asidPool: 'asidPool' };
 
 /**
  * The trace engine decides the type gate, the missing-right answer, the

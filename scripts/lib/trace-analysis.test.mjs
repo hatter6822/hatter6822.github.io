@@ -414,7 +414,7 @@ test('checkState catches a derivation link to an empty slot and a cycle', () => 
 test('every check checkState can report has a catalogue entry', () => {
   const ids = new Set(BUNDLED.invariantCatalog.map((i) => i.id));
   const reported = ['runQueueUnique', 'currentThreadValid', 'queueCurrentConsistent', 'blockedNotRunnable', 'dualQueue', 'queueNoDup',
-    'notificationWaiters', 'replyWaiters', 'budgetWithinBounds', 'refillsSound', 'cdtLinksAgree', 'cdtAcyclic', 'untypedWatermark', 'untypedNonOverlap',
+    'notificationWaiters', 'replyCallerLinkage', 'budgetWithinBounds', 'refillsSound', 'cdtLinksAgree', 'cdtAcyclic', 'untypedWatermark', 'untypedNonOverlap',
     'vspaceAsidUnique', 'wxExclusive', 'tlbConsistent'];
   const source = readFileSync(new URL('../../assets/js/trace-engine.js', import.meta.url), 'utf8');
   const named = [...source.slice(source.indexOf('function checkState')).matchAll(/fail\("([A-Za-z]+)"/g)].map((m) => m[1]);
@@ -433,27 +433,36 @@ function schedState(entries, threads, scs = []) {
   };
 }
 
-test('selectOnCore: the highest bucket first, then the earliest deadline, then FIFO', () => {
+test('selectOnCore: the head of the highest bucket, FIFO within it, nothing behind the head considered', () => {
   const s = schedState(
     [{ thread: 'a', prio: 10 }, { thread: 'b', prio: 50 }, { thread: 'c', prio: 50 }, { thread: 'd', prio: 50 }],
-    [{ id: 'a', priority: 10 }, { id: 'b', priority: 50, deadline: 30 }, { id: 'c', priority: 50, deadline: 20 }, { id: 'd', priority: 50, deadline: 20 }]
+    [{ id: 'a', priority: 10 }, { id: 'b', priority: 50 }, { id: 'c', priority: 50 }, { id: 'd', priority: 50 }]
   );
   const pick = engine.selectOnCore(s, 0);
-  assert.equal(pick.thread, 'c');
+  assert.equal(pick.thread, 'b');
+  assert.equal(pick.unfunded, null);
   assert.equal(pick.maxPrio, 50);
-  assert.deepEqual(pick.candidates.map((r) => r.reason), ['first', 'deadline', 'fifo']);
+  assert.deepEqual(pick.candidates.map((r) => r.reason), ['head', 'behind', 'behind', 'lowerPriority']);
 });
 
-test('selectOnCore: a thread without budget or in another domain is ineligible; the scan falls back', () => {
+test('selectOnCore: a head without budget is not selected, and a thread in another domain is no candidate', () => {
   const s = schedState(
-    [{ thread: 'x', prio: 90 }, { thread: 'y', prio: 90 }, { thread: 'z', prio: 5 }],
-    [{ id: 'x', priority: 90, sc: 'sc.x' }, { id: 'y', priority: 90, domain: 1 }, { id: 'z', priority: 5 }],
-    [{ id: 'sc.x', budget: 3, remaining: 0, period: 10, deadline: 10 }]
+    [{ thread: 'x', prio: 90 }, { thread: 'y', prio: 95 }, { thread: 'w', prio: 90 }, { thread: 'z', prio: 5 }],
+    [{ id: 'x', priority: 90, sc: 'sc.x' }, { id: 'y', priority: 95, domain: 1 }, { id: 'w', priority: 90 }, { id: 'z', priority: 5 }],
+    [{ id: 'sc.x', budget: 3, remaining: 0, period: 10 }]
   );
   const pick = engine.selectOnCore(s, 0);
-  assert.equal(pick.thread, 'z');
-  assert.equal(pick.fallback, true);
-  assert.deepEqual(pick.candidates.slice(0, 2).map((r) => r.reason), ['budget', 'domain']);
+  assert.equal(pick.thread, null, 'chooseThread reads one head: an eligible thread behind it is not reached');
+  assert.equal(pick.unfunded, 'x');
+  assert.deepEqual(pick.candidates.map((r) => r.reason), ['budget', 'behind', 'lowerPriority', 'domain']);
+  // The scheduling point parks the unfunded head and keeps the flag up; the
+  // core's own reschedule then reaches what stood behind it.
+  const ops = engine.rescheduleOps(s, 0);
+  assert.deepEqual(ops, [{ op: 'park', thread: 'x', core: 0 }]);
+  const after = cloneState(s);
+  for (const op of ops) engine.applyOp(after, op);
+  assert.equal(after.cores[0].reschedulePending, true);
+  assert.deepEqual(engine.rescheduleOps(after, 0), [{ op: 'dispatch', core: 0, thread: 'w' }]);
 });
 
 test('resolveCap walks the 64-bit word from the root capability: its guard, then the radix', () => {
@@ -885,8 +894,6 @@ test('the type gate is recomputed: a capability of the wrong type is refused bef
   assert.equal(engine.targetAccepted('send', { kind: 'notification' }), false);
   assert.equal(engine.targetAccepted('declassify', { kind: 'cnode' }), false, 'a declassification invokes the audit trail, its object is extra capability 0');
   assert.equal(engine.targetAccepted('declassify', { kind: 'auditTrail' }), true);
-  assert.equal(engine.targetAccepted('serviceQuery', { kind: 'endpoint' }), false);
-  assert.equal(engine.targetAccepted('serviceQuery', { kind: 'serviceRegistry' }), true);
   assert.equal(engine.targetAccepted('vspaceMap', { kind: 'frame' }), true, 'Page_Map is invoked on the frame');
   assert.equal(engine.targetAccepted('vspaceMap', { kind: 'vspace' }), false);
   assert.equal(engine.targetAccepted('reply', { kind: 'reply' }), true);
@@ -1036,7 +1043,10 @@ test('a reschedule switches only for a candidate that outranks the running threa
   higher.cores[0].current = 'run';
   assert.deepEqual(engine.rescheduleOps(higher, 0), [{ op: 'enqueue', thread: 'run', core: 0, prio: 50 }, { op: 'dispatch', core: 0, thread: 'hi' }]);
   const idle = schedState([], threads);
-  assert.deepEqual(engine.rescheduleOps(idle, 0), [{ op: 'dispatch', core: 0, thread: null }]);
+  assert.deepEqual(engine.rescheduleOps(idle, 0), [], 'an idle core with nothing queued writes nothing');
+  const owed = schedState([], threads);
+  owed.cores[0].reschedulePending = true;
+  assert.deepEqual(engine.rescheduleOps(owed, 0), [{ op: 'settle', core: 0 }], 'a decision that changes nothing still lowers the flag');
   const data = bundled();
   step(data, 'irq-delivery', 8).delta.ops = [];
   hasError(data, 'handleRescheduleOnCoreState on core 0 writes');
@@ -1188,15 +1198,21 @@ test('irqHandlerClear empties the node slot and writes no line state; an off-boa
   assert.ok(errors.some((m) => m.includes('irqHandlerClear deletes irqnode.33/0')), errors.join('\n'));
 });
 
-test('the type gate and the flow table agree with the checked dispatch on the service arms', () => {
-  // dispatchCapabilityOnlyChecked (API.lean): the query and the revoke are the
-  // two capability-only arms that run a flow gate.
-  assert.ok(engine.flowGated('serviceQuery') && engine.flowGated('serviceRevoke') && engine.flowGated('serviceRegister'));
-  // Plus the notification bind and the two label gates WS-SX put in front of
+test('the flow table agrees with the checked dispatch on the capability-only arms', () => {
+  // The notification bind and the two label gates WS-SX put in front of
   // capability-only arms (scheduling-context bind, ASID-pool assign).
   assert.ok(['tcbBindNotification', 'schedContextBind', 'asidPoolAssign'].every(engine.flowGated));
-  assert.equal(engine.FLOW_GATED.length, 16);
+  assert.equal(engine.FLOW_GATED.length, 13);
   assert.ok(engine.CONTEXT_ARMS_UNGATED.every((id) => !engine.flowGated(id)));
+});
+
+test('a core that parked a head takes its own reschedule next', () => {
+  const data = bundled();
+  const sc = scenario(data, 'budget-edf');
+  const parkAt = sc.steps.findIndex((st) => (st.delta.ops || []).some((op) => op.op === 'park'));
+  assert.ok(parkAt > 0, 'the budget scenario parks an unfunded head');
+  sc.steps[parkAt + 1].kind = 'timer';
+  hasError(data, 'owes itself a scheduling point');
 });
 
 test('checkState keys its maps without a prototype: an object may be named like an Object method', () => {

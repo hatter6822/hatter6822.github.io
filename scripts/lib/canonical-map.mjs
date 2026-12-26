@@ -824,12 +824,6 @@ export function siteMetricsFromCodebaseMap(codebaseMap, options = {}) {
 
     const enforcementOpsPerCore = enforcementBoundarySize(map, sourceText, 'enforcementBoundaryPerCore_count');
     if (enforcementOpsPerCore !== undefined) metrics.enforcementOpsPerCore = enforcementOpsPerCore;
-
-    // How many syscalls have a frozen-phase counterpart. The page quoted 20
-    // after upstream's count fell to 18; the kernel proves the figure by
-    // `decide` over the derived constructor list, so it is read from there.
-    const frozenSyscalls = provedLength(map, sourceText, 'frozenOpCoverage_count');
-    if (frozenSyscalls !== undefined) metrics.frozenSyscalls = frozenSyscalls;
   }
 
   return metrics;
@@ -870,10 +864,6 @@ export const SITE_SUBSYSTEMS = Object.freeze([
   { key: 'capability-preservation', namespace: 'SeLe4n.Kernel.Capability.Invariant.Preservation' },
   { key: 'ipc', namespace: 'SeLe4n.Kernel.IPC' },
   { key: 'lifecycle', namespace: 'SeLe4n.Kernel.Lifecycle' },
-  { key: 'service', namespace: 'SeLe4n.Kernel.Service' },
-  { key: 'frozen-ops', namespace: 'SeLe4n.Kernel.FrozenOps' },
-  { key: 'frozen-ops-commutativity', namespace: 'SeLe4n.Kernel.FrozenOps.Commutativity' },
-  { key: 'radix-tree', namespace: 'SeLe4n.Kernel.RadixTree' },
   { key: 'sched-context', namespace: 'SeLe4n.Kernel.SchedContext' },
   { key: 'concurrency', namespace: 'SeLe4n.Kernel.Concurrency' },
   { key: 'information-flow', namespace: 'SeLe4n.Kernel.InformationFlow' },

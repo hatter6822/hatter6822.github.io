@@ -297,7 +297,7 @@ export function validateSiteDataObject(data) {
     'schemaVersion', 'sourceDigest'
   ];
   const requiredNumber = ['modules', 'theorems', 'syscalls', 'externs', 'scripts', 'docs', 'admitted',
-    'niSteps', 'niCrossCore', 'enforcementOps', 'enforcementOpsPerCore', 'frozenSyscalls'];
+    'niSteps', 'niCrossCore', 'enforcementOps', 'enforcementOpsPerCore'];
 
   for (const key of requiredString) {
     if (typeof data[key] !== 'string') errors.push(`site-data.json: expected string at ${key}`);

@@ -226,7 +226,7 @@
       untyped: ["kind_untyped", "untyped"], frame: ["kind_frame", "frame"], vspace: ["kind_vspace", "address space"],
       pageTable: ["kind_page_table", "page table"], reply: ["kind_reply", "reply"], tcb: ["kind_tcb", "thread"],
       schedContext: ["kind_sched_context", "scheduling context"], irqControl: ["kind_irq_control", "interrupt control"], irqHandler: ["kind_irq_handler", "interrupt handler"],
-      auditTrail: ["kind_audit_trail", "audit trail"], serviceRegistry: ["kind_service_registry", "service registry"], schedControl: ["kind_sched_control", "scheduling control"]
+      auditTrail: ["kind_audit_trail", "audit trail"], schedControl: ["kind_sched_control", "scheduling control"]
     };
     function kindName(kind) { var k = KIND_KEYS[kind]; return k ? L(k[0], k[1]) : String(kind || ""); }
     function capTarget(s, cap) {
@@ -298,17 +298,11 @@
     /* ── Scheduling contexts and selection (path + scheduler) ── */
 
     var REASONS = {
-      first: ["why_first", "first eligible in the bucket"], priority: ["why_priority", "higher priority"], deadline: ["why_deadline", "earlier deadline"],
-      lowerPriority: ["why_lower", "lower priority"], laterDeadline: ["why_later", "later deadline"], fifo: ["why_fifo", "queued behind an equal (FIFO)"],
-      budget: ["why_budget", "no budget left: ineligible"], domain: ["why_domain", "another domain: ineligible"], missing: ["why_missing", "not a thread"]
+      head: ["why_head", "head of the highest queue"], behind: ["why_behind", "queued behind the head (FIFO)"],
+      lowerPriority: ["why_lower", "lower priority"],
+      budget: ["why_head_unfunded", "head, but no budget: parked"], domain: ["why_domain", "another domain: ineligible"], missing: ["why_missing", "not a thread"]
     };
     function reasonText(r) { var e = REASONS[r]; return e ? L(e[0], e[1]) : r; }
-    /* A row's reason as the selection that produced it reads: a thread found
-       by the full-queue fallback was not the first of the top bucket. */
-    function rowReason(row, pick) {
-      if (row && row.reason === "first" && pick.fallback && row.bucket !== pick.maxPrio) return L("why_first_scan", "first eligible in the whole queue");
-      return reasonText(row ? row.reason : "first");
-    }
 
     /* A scheduling context's head and pending refills: the head as one cell
        per tick of budget (filled while it remains), then each pending refill as
@@ -348,11 +342,10 @@
         c.text(M + 10, y + 17, String(i + 1), "tx-small", { parent: g });
         c.text(M + 34, y + 17, nameOf(s, row.thread), "tx-title", { parent: g, max: 170 });
         c.text(M + 214, y + 17, L("prio_short", "prio {{p}}", { p: row.prio === undefined ? row.bucket : row.prio }), "tx-mono", { parent: g, max: 90 });
-        c.text(M + 312, y + 17, row.deadline ? L("deadline_short", "deadline {{d}}", { d: row.deadline }) : L("no_deadline", "no deadline"), "tx-mono", { parent: g, max: 130 });
-        c.text(M + W - 10, y + 17, (isPick ? L("chosen", "chosen") + " · " : "") + rowReason(row, pick), "tx-mono", { anchor: "end", parent: g, tone: isPick ? "ok" : row.eligible ? null : "bad", max: 400 });
+        c.text(M + W - 10, y + 17, (isPick ? L("chosen", "chosen") + " · " : "") + reasonText(row.reason), "tx-mono", { anchor: "end", parent: g, tone: isPick ? "ok" : row.reason === "budget" || row.reason === "domain" || row.reason === "missing" ? "bad" : null, max: 520 });
         y += 30;
       });
-      if (pick.fallback) { c.text(M, y + 12, L("sel_fallback", "No eligible thread in the top bucket, so the whole queue was scanned."), "tx-note", { max: W }); y += 22; }
+      if (pick.unfunded) { c.text(M, y + 12, L("sel_parked", "The head has no budget, so nothing is selected: the scheduling point parks it and the core owes itself another decision."), "tx-note", { max: W }); y += 22; }
       if (chosen === null && !pick.thread) { c.text(M, y + 12, L("sel_idle", "Core {{core}} has no runnable thread: it idles", { core: coreId }), "tx-note", { max: W }); y += 22; }
       return y + 4;
     }
@@ -756,12 +749,16 @@
       var cand = pick.thread ? E.byId(pre.threads, pick.thread) : null;
       y = c.section(y, 1, L("sec_resched", "Core {{core}} reaches a scheduling point", { core: coreId }), "handleRescheduleOnCoreState");
       c.text(M, y + 12, L("resched_current", "Running now"), "tx-label", { max: 200 });
-      c.text(M + 330, y + 12, L("resched_candidate", "Best eligible candidate"), "tx-label", { max: 200 });
+      c.text(M + 330, y + 12, L("resched_candidate", "The pick"), "tx-label", { max: 200 });
       y += 20;
       if (cur) threadChip(c, pre, cur.id, M, y, 250, { right: L("prio_short", "prio {{p}}", { p: cur.priority }), sub: threadPhase(pre, cur) });
       else empty(c, M, y + 4, 250, L("core_idle", "idle"));
       var verdict, tone = "ok";
-      if (!cand) { verdict = cur ? L("resched_none_keep", "No eligible candidate: the current thread keeps the core.") : L("resched_none_idle", "No eligible candidate: the core idles."); tone = "muted"; }
+      if (!cand) {
+        verdict = pick.unfunded ? L("resched_parks", "The head of the highest queue has no budget: it is parked, and the core owes itself another decision.")
+          : cur ? L("resched_none_keep", "Nothing is selected: the current thread keeps the core.") : L("resched_none_idle", "Nothing is selected: the core idles.");
+        tone = "muted";
+      }
       else {
         threadChip(c, pre, cand.id, M + 330, y, 250, { right: L("prio_short", "prio {{p}}", { p: cand.priority }), sub: threadPhase(pre, cand) });
         if (!cur) verdict = L("resched_take_idle", "The core is idle, so the candidate takes it.");
@@ -769,8 +766,7 @@
           var cp = E.effectiveParams(pre, cur), np = E.effectiveParams(pre, cand);
           var outside = (Number(cur.domain) || 0) !== (Number(coreObj.domain) || 0);
           if (outside) verdict = L("resched_domain", "The current thread is outside the active domain: the candidate takes the core.");
-          else if (E.isBetterCandidate(cp.prio, cp.deadline, np.prio, np.deadline)) verdict = np.prio > cp.prio ? L("resched_outranks_prio", "Priority {{a}} outranks {{b}}: the candidate preempts, and the outgoing thread goes to the back of its queue.", { a: np.prio, b: cp.prio })
-            : L("resched_outranks_deadline", "Equal priority, earlier deadline ({{a}} before {{b}}): the candidate preempts.", { a: np.deadline, b: cp.deadline || "—" });
+          else if (E.outranks(np.prio, cp.prio)) verdict = L("resched_outranks_prio", "Priority {{a}} outranks {{b}}: the candidate preempts, and the outgoing thread goes to the back of its queue.", { a: np.prio, b: cp.prio });
           else { verdict = L("resched_keeps", "The candidate does not outrank the current thread, which keeps the core."); tone = "muted"; }
         }
       }
@@ -1019,7 +1015,14 @@
         }
         if (pick.thread) {
           var pv = verdict[pick.thread];
-          c.text(M, y + 10, L("next_pick_line", "If this core chose now it would take {{thread}}: {{why}}.", { thread: nameOf(s, pick.thread), why: rowReason(pv, pick) }), "tx-note", { max: W });
+          c.text(M, y + 10, L("next_pick_line", "If this core chose now it would take {{thread}}: {{why}}.", { thread: nameOf(s, pick.thread), why: reasonText(pv ? pv.reason : "head") }), "tx-note", { max: W });
+          y += 24;
+        } else if (pick.unfunded) {
+          c.text(M, y + 10, L("next_park_line", "If this core chose now it would park {{thread}}, the head of its highest queue, which has no budget.", { thread: nameOf(s, pick.unfunded) }), "tx-note", { max: W });
+          y += 24;
+        }
+        if (co.reschedulePending) {
+          c.text(M, y + 10, L("owes_decision", "Core {{core}} owes itself a scheduling point: it parked a head and must decide over what stood behind it.", { core: co.id }), "tx-note", { max: W, tone: "warn" });
           y += 24;
         }
         y += 4;

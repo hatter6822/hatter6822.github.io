@@ -14,9 +14,9 @@
  *   - **decide what the kernel decides**, where the decision is a pure function
  *     of the projected state and the step's registers, so a trace can be
  *     checked against it rather than believed:
- *       `selectOnCore`   the scheduler's choice (`chooseBestInBucketEffective`:
- *                        highest bucket first, EDF within a priority, FIFO on a
- *                        tie, domain and budget eligibility, full-scan fallback)
+ *       `selectOnCore`   the scheduler's choice (`chooseThreadEffectiveOnCore`:
+ *                        the head of the active domain's highest non-empty
+ *                        queue, selected only while it holds budget)
  *       `resolveCap`     a CPtr walked from the thread's CSpace root
  *                        capability through each CNode capability's guard
  *                        and the CNode's radix (`resolveAddressBits`)
@@ -55,7 +55,7 @@
   var STEP_KINDS = ["boot", "syscall", "schedule", "timer", "interrupt", "fault"];
 
   var OPS = [
-    "dispatch", "deschedule", "enqueue",
+    "dispatch", "deschedule", "enqueue", "park", "settle",
     "threadPatch", "message",
     "epEnqueue", "epPopHead",
     "ntfnEnqueue", "ntfnPopHead", "ntfnPatch",
@@ -113,7 +113,7 @@
     irqControlGet: 26, irqHandlerAck: 27, irqHandlerSetNotification: 28, irqHandlerClear: 29,
     schedContextConfigure: 33, schedContextBind: 34, schedContextUnbind: 35, schedContextUnbindObject: 36, schedContextConsumed: 37, schedContextYieldTo: 38,
     vspaceUnifyInstruction: 42, pageTableMap: 44, pageTableUnmap: 45, vspaceMap: 46, vspaceUnmap: 47,
-    asidControlMakePool: 53, asidPoolAssign: 54, serviceRegister: 57, serviceRevoke: 58, serviceQuery: 59, mintReplyCap: 60,
+    asidControlMakePool: 53, asidPoolAssign: 54, mintReplyCap: 60,
     declassify: 61, auditRead: 62, auditDrain: 63, declassifySignal: 64, tcbSetAffinity: 66
   };
   function invocationLabel(syscallId) { return hasOwn(INVOCATION_LABEL, syscallId) ? INVOCATION_LABEL[syscallId] : null; }
@@ -159,7 +159,7 @@
   var PAGE_ALIGNED_KINDS = ["frame", "vspace", "pageTable"];
 
   var CAP_KINDS = ["endpoint", "notification", "cnode", "untyped", "frame", "vspace", "pageTable", "reply", "tcb", "schedContext",
-    "irqControl", "irqHandler", "auditTrail", "serviceRegistry", "schedControl", "asidControl", "asidPool"];
+    "irqControl", "irqHandler", "auditTrail", "schedControl", "asidControl", "asidPool"];
 
   /* `syscallObjectKind?`: the kind of object a syscall's `.object` capability
      must name, by the engine's capability kinds (`vspace` is the kernel's
@@ -182,19 +182,17 @@
   };
   /* The non-object arms of `syscallTargetAccepted`: a capability whose
      `CapTarget` is not `.object` is accepted by exactly these syscalls. The
-     declassifications are invocations of the audit-trail capability, the
-     service calls of the service-registry capability, each naming its object
-     as extra capability 0. */
+     declassifications are invocations of the audit-trail capability, each
+     naming its object as extra capability 0. */
   var SYSCALL_TARGET_KIND = {
     reply: "reply",
     auditRead: "auditTrail", auditDrain: "auditTrail", declassify: "auditTrail", declassifySignal: "auditTrail",
     schedContextConfigure: "schedControl",
     irqControlGet: "irqControl",
-    serviceRegister: "serviceRegistry", serviceRevoke: "serviceRegistry", serviceQuery: "serviceRegistry",
     irqHandlerAck: "irqHandler", irqHandlerSetNotification: "irqHandler", irqHandlerClear: "irqHandler",
     asidControlMakePool: "asidControl", asidPoolAssign: "asidPool"
   };
-  var NON_OBJECT_KINDS = ["reply", "irqControl", "irqHandler", "auditTrail", "serviceRegistry", "schedControl", "asidControl", "asidPool"];
+  var NON_OBJECT_KINDS = ["reply", "irqControl", "irqHandler", "auditTrail", "schedControl", "asidControl", "asidPool"];
 
   /* `syscallReceivesOnCap`: the syscalls that receive on the invoked
      capability (seL4's `handleRecv`) and so look no extra capability up. */
@@ -204,7 +202,7 @@
      answers `truncatedMessage` (`requireMessageLength`). Unlisted: 0. */
   var TRUNCATION_MIN = {
     untypedRetype: 6, cspaceMint: 6,
-    schedContextConfigure: 5, serviceRegister: 5, cspaceCopy: 5,
+    schedContextConfigure: 5, cspaceCopy: 5,
     cspaceMove: 4,
     vspaceMap: 3, irqControlGet: 3, auditRead: 3,
     mintReplyCap: 2, vspaceUnifyInstruction: 2, pageTableMap: 2, tcbSetSpace: 2, asidControlMakePool: 2,
@@ -213,7 +211,7 @@
   };
   /* `syscallReadsOverflow`: the syscalls whose message words past x5 are read
      from the caller's IPC buffer. */
-  var READS_OVERFLOW = ["send", "call", "reply", "replyRecv", "schedContextConfigure", "serviceRegister", "cspaceMint", "cspaceCopy", "untypedRetype"];
+  var READS_OVERFLOW = ["send", "call", "reply", "replyRecv", "schedContextConfigure", "cspaceMint", "cspaceCopy", "untypedRetype"];
 
   /* `maxReplenishments`: the pending refills a scheduling context holds. */
   var MAX_REFILLS = 8;
@@ -395,6 +393,30 @@
           s.runQueues[String(op.core)] = q.filter(function (e) { return e.thread !== op.thread; });
         }
         c.current = op.thread;
+        /* A dispatch ends a scheduling point, which lowers the core's flag. */
+        if (c.reschedulePending) c.reschedulePending = false;
+        return s;
+      }
+      /* `parkUnfundedHeadOnCore`'s second arm: the unfunded head leaves the
+         queue and the core's reschedule flag stays up, a decision the core
+         owes itself over what stood behind it. */
+      case "park": {
+        requireThread(s, op.thread, "park");
+        var pc = core(s, op.core);
+        if (!pc) throw new Error("park: unknown core " + op.core);
+        var pq = runQueue(s, op.core);
+        if (!pq.some(function (e) { return e.thread === op.thread; })) throw new Error("park: " + op.thread + " is not queued on core " + op.core);
+        s.runQueues[String(op.core)] = pq.filter(function (e) { return e.thread !== op.thread; });
+        pc.reschedulePending = true;
+        return s;
+      }
+      /* A scheduling point that changed nothing lowers the core's flag
+         (`clearReschedulePendingOnCore`). */
+      case "settle": {
+        var sc0 = core(s, op.core);
+        if (!sc0) throw new Error("settle: unknown core " + op.core);
+        if (!sc0.reschedulePending) throw new Error("settle: core " + op.core + " owes itself no scheduling point");
+        sc0.reschedulePending = false;
         return s;
       }
       case "deschedule": {
@@ -635,67 +657,62 @@
 
   /* ── What the kernel decides ─────────────────────────────── */
 
-  /* `isBetterCandidate`: priority first; at equal priority a nonzero deadline
-     beats none and an earlier one beats a later; otherwise the incumbent. */
-  function isBetterCandidate(incPrio, incDl, chalPrio, chalDl) {
-    if (chalPrio > incPrio) return true;
-    if (chalPrio < incPrio) return false;
-    if (!chalDl) return false;
-    if (!incDl) return true;
-    return chalDl < incDl;
-  }
+  /* `candidateOutranksCurrentOnCore`: a candidate preempts the running thread
+     only with a strictly higher priority. A thread's priority is the number
+     its setter gave it, as in seL4: no boost, no deadline. */
+  function outranks(candPrio, curPrio) { return candPrio > curPrio; }
 
-  /* `resolveEffectivePrioDeadline`: the thread's own priority and its own
-     deadline at every binding. A scheduling context carries budget, period
-     and refills, no priority, deadline or domain (seL4-MCS's
-     `sched_context_t`); it decides only whether the thread is eligible. */
+  /* The thread's own priority, and whether it may run: a thread bound to a
+     scheduling context runs only while its head refill holds budget
+     (`hasSufficientBudget`); an unbound thread always may. A scheduling
+     context carries budget, period and refills, no priority or domain
+     (seL4-MCS's `sched_context_t`). */
   function effectiveParams(s, th) {
     var sc = th.sc ? schedContext(s, th.sc) : null;
     return {
       prio: Number(th.priority) || 0,
-      deadline: Number(th.deadline) || 0,
       budgetOk: sc ? (Number(sc.remaining) || 0) > 0 : true
     };
   }
 
-  /* `chooseThreadEffectiveOnCore` over the projected queue: the highest
-     bucket first, every candidate the scan considers reported with its verdict,
-     and the full queue scanned only when that bucket has no eligible thread. */
+  /* `chooseThreadEffectiveOnCoreCode` over the projected queue: the head of the
+     highest non-empty queue of the core's active domain, read off the priority
+     bitmap in constant time (`RunQueueEnds.pick`), and selected only while it
+     holds budget. Nothing behind that head is considered: an unfunded head is
+     reported as `unfunded`, and the scheduling point parks it
+     (`parkUnfundedHeadOnCore`). Every queued thread is reported with what the
+     pick made of it, highest bucket first, FIFO within one. */
   function selectOnCore(s, coreId) {
     var c = core(s, coreId);
     var rq = (s.runQueues && s.runQueues[String(coreId)]) || [];
     var domain = c ? Number(c.domain) || 0 : 0;
     var maxPrio = null;
-    rq.forEach(function (e) { if (maxPrio === null || e.prio > maxPrio) maxPrio = e.prio; });
-    function scan(entries) {
-      var best = null;
-      var seen = [];
-      entries.forEach(function (e) {
-        var th = thread(s, e.thread);
-        var row = { thread: e.thread, bucket: e.prio, eligible: false, reason: "" };
-        if (!th) { row.reason = "missing"; seen.push(row); return; }
-        var p = effectiveParams(s, th);
-        row.prio = p.prio; row.deadline = p.deadline;
-        if ((Number(th.domain) || 0) !== domain) row.reason = "domain";
-        else if (!p.budgetOk) row.reason = "budget";
-        else {
-          row.eligible = true;
-          if (!best || isBetterCandidate(best.prio, best.deadline, p.prio, p.deadline)) {
-            row.reason = best ? (p.prio > best.prio ? "priority" : "deadline") : "first";
-            best = { thread: e.thread, prio: p.prio, deadline: p.deadline };
-          } else {
-            row.reason = p.prio < best.prio ? "lowerPriority" : (best.deadline && (!p.deadline || p.deadline > best.deadline)) ? "laterDeadline" : "fifo";
-          }
-        }
-        seen.push(row);
-      });
-      return { best: best, seen: seen };
-    }
-    var bucket = rq.filter(function (e) { return e.prio === maxPrio; });
-    var first = scan(bucket);
-    if (first.best) return { thread: first.best.thread, maxPrio: maxPrio, fallback: false, candidates: first.seen };
-    var full = scan(rq);
-    return { thread: full.best ? full.best.thread : null, maxPrio: maxPrio, fallback: rq.length > bucket.length, candidates: first.seen.concat(full.seen.filter(function (r) { return r.bucket !== maxPrio; })) };
+    var head = null;
+    rq.forEach(function (e) {
+      var th = thread(s, e.thread);
+      if (!th || (Number(th.domain) || 0) !== domain) return;
+      if (maxPrio === null || e.prio > maxPrio) { maxPrio = e.prio; head = e.thread; }
+    });
+    var headOk = head !== null && effectiveParams(s, thread(s, head)).budgetOk;
+    var rows = rq.map(function (e, i) {
+      var th = thread(s, e.thread);
+      var row = { thread: e.thread, bucket: e.prio, eligible: false, reason: "", order: i };
+      if (!th) { row.reason = "missing"; return row; }
+      row.prio = Number(th.priority) || 0;
+      /* `eligible`: the thread could run, in the active domain with budget. */
+      row.eligible = (Number(th.domain) || 0) === domain && effectiveParams(s, th).budgetOk;
+      if ((Number(th.domain) || 0) !== domain) row.reason = "domain";
+      else if (e.thread === head) row.reason = headOk ? "head" : "budget";
+      else row.reason = e.prio < maxPrio ? "lowerPriority" : "behind";
+      return row;
+    });
+    rows.sort(function (x, y) {
+      var dx = x.reason === "domain" || x.reason === "missing", dy = y.reason === "domain" || y.reason === "missing";
+      if (dx !== dy) return dx ? 1 : -1;
+      return y.bucket - x.bucket || x.order - y.order;
+    });
+    rows.forEach(function (r) { delete r.order; });
+    return { thread: headOk ? head : null, unfunded: head !== null && !headOk ? head : null, maxPrio: maxPrio, candidates: rows };
   }
 
   /* `resolveAddressBits` (seL4's `cspace.c`): resolve the top `nBits` bits of
@@ -868,28 +885,25 @@
      front of their operation. In `dispatchWithCapChecked`: the endpoint-keyed
      gate on the IPC syscalls, the lattice itself on a reply (replier →
      caller), on a notification signal or wait, on a mint, copy or move between
-     CNodes, and on a service registration. In `dispatchCapabilityOnlyChecked`:
-     the two service arms that read or write the registration an endpoint
-     records (a query runs only when the endpoint's label flows to the
-     caller's, a revoke only when the caller's flows to the endpoint's), the
-     notification bind (`bindNotificationChecked`), and two label gates in
+     CNodes. In `dispatchCapabilityOnlyChecked`: the notification bind
+     (`bindNotificationChecked`), and two label gates in
      front of capability-only operations: a scheduling-context bind
      (`schedContextBindLabelGate`) and an ASID-pool assign
      (`asidPoolAssignLabelGate`). Every other capability-only arm (delete,
      CSpace revoke, the untyped, address-space, interrupt and thread-control
-     syscalls) runs none. Fourteen of these are the kernel's `.policyGated`
+     syscalls) runs none. Eleven of these are the kernel's `.policyGated`
      entries of `enforcementBoundary`; the sync compares the two, and the arms
      that read the labeling context, at the revision the trace is grounded in
      (`checkEngineTables`). */
   var FLOW_GATED = ["send", "receive", "call", "reply", "replyRecv", "cspaceMint", "cspaceCopy", "cspaceMove",
-    "serviceRegister", "serviceQuery", "serviceRevoke", "notificationSignal", "notificationWait",
+    "notificationSignal", "notificationWait",
     "tcbBindNotification", "schedContextBind", "asidPoolAssign"];
   /* The gates that join only equal labels (`twoWayLabelGate`, v0.37.37): every
      endpoint operation (`endpointFlowGate`), a notification wait and a
      notification bind (`notificationFlowGate`), and the two label gates. A
      one-way gate would let a higher thread queue on a lower object, where the
      lower observer sees the queue and a later operation's result depends on
-     it. A signal, a reply, a CNode copy and the service gates stay one-way. */
+     it. A signal, a reply and a CNode copy stay one-way. */
   var TWO_WAY_GATED = ["send", "receive", "call", "replyRecv", "notificationWait", "tcbBindNotification", "schedContextBind", "asidPoolAssign"];
   function flowGateTwoWay(syscallId) { return TWO_WAY_GATED.indexOf(syscallId) !== -1; }
   /* What the step's gate answers for a flow `src → dst`: `securityFlowsTo`
@@ -1199,28 +1213,61 @@
   var DEFAULT_TIME_SLICE = 5;   /* `SchedulerState.configDefaultTimeSlice` */
   var BOOT_CORE = 0;            /* `bootCoreId` */
 
-  /* `handleRescheduleOnCoreState`: the best eligible candidate takes the core
-     only when the core is idle, its current thread is outside the active
-     domain, or the candidate outranks it in the selector's own order
-     (`isBetterCandidate` on the effective parameters). The outgoing thread
-     goes back on the queue's tail (`preemptCurrentOnCore`). */
+  /* `parkUnfundedHeadOnCore`: a scheduling point that selected nothing takes
+     an unfunded head off the queue (seL4's `postpone`; its refill places it
+     again). One thread a scheduling point, so the work is constant however
+     many unfunded threads are queued. */
+  function parkOps(s, coreId) {
+    var pick = selectOnCore(s, coreId);
+    if (pick.unfunded) return [{ op: "park", thread: pick.unfunded, core: coreId }];
+    var c = core(s, coreId);
+    return c && c.reschedulePending ? [{ op: "settle", core: coreId }] : [];
+  }
+
+  /* `scheduleEffectiveOnCoreState`: the drop-current dispatch a preempting
+     tick and a yield end in. The pick runs; with nothing selected the core
+     idles (`idleFallbackOnCore`, written `null`) and parks an unfunded head. */
+  function scheduleEffectiveOps(s, coreId) {
+    var pick = selectOnCore(s, coreId);
+    if (pick.thread) return [{ op: "dispatch", core: coreId, thread: pick.thread }];
+    var w = clone(s);
+    var idle = { op: "dispatch", core: coreId, thread: null };
+    applyOp(w, idle);
+    return [idle].concat(parkOps(w, coreId));
+  }
+
+  /* `handleRescheduleOnCoreState`: the pick takes the core only when the core
+     is idle, its current thread is outside the active domain, or the pick
+     outranks it (`candidateOutranksCurrentOnCore`, a strictly higher
+     priority). The outgoing thread goes back on its queue's tail
+     (`preemptCurrentOnCore`). With nothing selected
+     (`rescheduleNoCandidateOnCore`), a current thread outside the active
+     domain is put back on the queue with nothing in its place
+     (`dropCurrentOnCore`), and an unfunded head is parked. */
   function rescheduleOps(s, coreId) {
     var c = core(s, coreId);
     var ops = [];
     if (!c) return ops;
+    var w = clone(s);
+    function emit(op) { ops.push(op); applyOp(w, op); }
     var pick = selectOnCore(s, coreId);
     var cur = c.current === null || c.current === undefined ? null : thread(s, c.current);
-    /* Nothing eligible: a running thread keeps the core, and an empty core
-       takes the idle fallback, which the projection writes as `null`. */
-    if (!pick.thread) return cur ? ops : [{ op: "dispatch", core: coreId, thread: null }];
+    var outside = !!cur && (Number(cur.domain) || 0) !== (Number(c.domain) || 0);
+    if (!pick.thread) {
+      if (outside) {
+        emit({ op: "enqueue", thread: cur.id, core: coreId, prio: Number(cur.priority) || 0 });
+        emit({ op: "dispatch", core: coreId, thread: null });
+      }
+      parkOps(w, coreId).forEach(emit);
+      return ops;
+    }
     if (cur) {
       var cp = effectiveParams(s, cur);
       var np = effectiveParams(s, thread(s, pick.thread));
-      var outside = (Number(cur.domain) || 0) !== (Number(c.domain) || 0);
-      if (!outside && !isBetterCandidate(cp.prio, cp.deadline, np.prio, np.deadline)) return ops;
-      ops.push({ op: "enqueue", thread: cur.id, core: coreId, prio: cp.prio });
+      if (!outside && !outranks(np.prio, cp.prio)) return c.reschedulePending ? [{ op: "settle", core: coreId }] : ops;
+      if (cur.id !== pick.thread) emit({ op: "enqueue", thread: cur.id, core: coreId, prio: cp.prio });
     }
-    ops.push({ op: "dispatch", core: coreId, thread: pick.thread });
+    emit({ op: "dispatch", core: coreId, thread: pick.thread });
     return ops;
   }
 
@@ -1234,7 +1281,10 @@
     if (!c) return ops;
     if (coreId === BOOT_CORE) emit({ op: "clockTick" });
     var now = Number(w.time) || 0;
-    var flagged = false;
+    /* The core's reschedule flag: up already when an earlier scheduling point
+       parked a head and the decision behind it is still owed, and raised by
+       a refill wake below. `rescheduleIfPendingOnCore` reads it. */
+    var flagged = !!c.reschedulePending;
     /* `processReplenishmentsDueOnCore`. */
     for (var fuel = releaseQueue(w, coreId).length; fuel > 0; fuel--) {
       var headId = releaseQueue(w, coreId)[0];
@@ -1276,7 +1326,7 @@
     if (redispatch) {
       /* `scheduleEffectiveOnCoreState`: the outgoing thread is already queued;
          the best eligible one runs, or the core idles. */
-      emit({ op: "dispatch", core: coreId, thread: selectOnCore(w, coreId).thread });
+      scheduleEffectiveOps(w, coreId).forEach(emit);
     } else if (flagged) {
       rescheduleOps(w, coreId).forEach(emit);
     }
@@ -1300,7 +1350,7 @@
     if (cur.sc) return null;
     emit({ op: "threadPatch", id: cur.id, set: { timeSlice: DEFAULT_TIME_SLICE } });
     emit({ op: "enqueue", thread: cur.id, core: coreId, prio: Number(cur.priority) || 0 });
-    emit({ op: "dispatch", core: coreId, thread: selectOnCore(w, coreId).thread });
+    scheduleEffectiveOps(w, coreId).forEach(emit);
     return ops;
   }
 
@@ -1377,7 +1427,8 @@
     (ops || []).forEach(function (op) {
       if (!op) return;
       switch (op.op) {
-        case "dispatch": case "deschedule": case "enqueue": add(op.thread); add("core:" + op.core); break;
+        case "dispatch": case "deschedule": case "enqueue": case "park": add(op.thread); add("core:" + op.core); break;
+        case "settle": add("core:" + op.core); break;
         case "threadPatch": add(op.id); break;
         case "message": add(op.from); add(op.to); add(op.via); break;
         case "epEnqueue": case "epPopHead": add(op.endpoint); add(op.thread); break;
@@ -1490,14 +1541,19 @@
       if ((st === "blockedOnSend" || st === "blockedOnCall" || st === "blockedOnReceive") && !inQueue[th.id]) fail("dualQueue", th.id + " is " + st + " but on no endpoint queue");
       if (st === "blockedOnNotification" && !inQueue[th.id]) fail("notificationWaiters", th.id + " is blockedOnNotification but on no wait queue");
     });
+    /* `replyCallerLinkageReciprocal`: a thread's reply object names it as its
+       caller, and a reply object names a caller only while that caller links
+       back to it and is blocked on the reply. */
     threads.forEach(function (th) {
-      if (!th.ipc || th.ipc.state !== "blockedOnReply") return;
-      if (!th.ipc.replyTo || !thread(s, th.ipc.replyTo) || th.ipc.replyTo === th.id) fail("replyWaiters", th.id + " waits for a reply from " + th.ipc.replyTo + ", which is no other thread");
+      if (th.replyObject === null || th.replyObject === undefined) return;
+      var r = reply(s, th.replyObject);
+      if (!r || r.caller !== th.id) fail("replyCallerLinkage", th.id + " links " + th.replyObject + ", which does not name it as its caller");
     });
     (s.replies || []).forEach(function (r) {
       if (r.caller === null || r.caller === undefined) return;
       var th = thread(s, r.caller);
-      if (!th || !th.ipc || th.ipc.state !== "blockedOnReply") fail("replyWaiters", r.id + " names " + r.caller + ", which is not blocked on a reply");
+      if (!th || th.replyObject !== r.id) fail("replyCallerLinkage", r.id + " names " + r.caller + ", which does not link it back");
+      else if (!th.ipc || th.ipc.state !== "blockedOnReply") fail("replyCallerLinkage", r.id + " names " + r.caller + ", which is not blocked on a reply");
     });
 
     var releasedOn = Object.create(null);
@@ -1632,7 +1688,7 @@
     applyOp: applyOp,
     applyOps: applyOps,
     scenarioStates: scenarioStates,
-    isBetterCandidate: isBetterCandidate,
+    outranks: outranks,
     selectOnCore: selectOnCore,
     resolveCap: resolveCap,
     resolveCapSlot: resolveCapSlot,

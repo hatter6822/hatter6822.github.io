@@ -43,10 +43,6 @@ const LIVE_KEYS = Object.freeze({
   niCrossCore: 'ni-cross-core',
   enforcementOps: 'enforcement-ops',
   enforcementOpsPerCore: 'enforcement-ops-per-core',
-  // The Execute-phase claim: how many syscalls have a frozen counterpart, read
-  // from the length `frozenOpCoverage_count` proves. Hand-written as 20 after
-  // the kernel's own count had fallen to 18.
-  frozenSyscalls: 'frozen-syscalls',
   // The revision every figure above was measured at. The footer shipped the
   // word "main" as its no-JS fallback, which names a moving branch on a page
   // whose statistics come from one pinned commit.
