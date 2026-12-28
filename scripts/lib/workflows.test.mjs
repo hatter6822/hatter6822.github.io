@@ -75,6 +75,13 @@ for (const [name, text] of workflows) {
     assert.doesNotMatch(text, /SELE4N_KERNEL_IMAGE/);
   });
 
+  test(`${name}: no workflow steers the sync's choice of revision or map`, () => {
+    // The scheduled sync reads main's head, and the codebase map from that
+    // commit's tree or its CI artifact; no variable the workflow sets may
+    // pin another revision or route around the artifact.
+    assert.doesNotMatch(text, /\bSELE4N_[A-Z0-9_]+/);
+  });
+
   test(`${name}: runs are bounded and serialized`, () => {
     assert.match(text, /^concurrency:\n {2}group:/m);
     assert.match(text, /^\s+timeout-minutes:\s*\d+/m);
@@ -103,6 +110,18 @@ test('the sync workflow gates its push on the checks and the three probes', () =
   assert.ok(steps.some((step) => /push origin/.test(step)), 'the push step');
   assert.ok(steps.some((step) => /\n\s+run: node scripts\/sync-upstream\.mjs(?:\n|$)/.test(step)), 'the sync step, which runs the sync script alone');
   for (const step of steps) assert.match(step, /env:\n\s+GH_TOKEN: \$\{\{ github\.token \}\}/, 'handed over through env, never spliced into a script');
+});
+
+test('the sync script has no switch that skips the codebase map download', async () => {
+  const sync = await readFile(new URL('../sync-upstream.mjs', import.meta.url), 'utf8');
+  // The environment it reads: the pin, the image escape (refused by
+  // validation), and the token. Nothing else, so nothing can stand in for
+  // the map the kernel CI published at the snapshot's commit.
+  const knobs = new Set([...sync.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((match) => match[1]));
+  assert.deepEqual([...knobs].sort(), ['GH_TOKEN', 'GITHUB_TOKEN', 'SELE4N_KERNEL_IMAGE', 'SELE4N_REF']);
+  assert.doesNotMatch(sync, /process\.env\[/, 'no computed environment lookups');
+  // The map comes through the shared artifact reader, the image's path.
+  assert.match(sync, /fetchCiArtifactEntry\(\{\n\s+commitSha: head\.commitSha,\n\s+job: KERNEL_MAP_JOB,\n\s+artifact: KERNEL_MAP_ARTIFACT,/);
 });
 
 test('the sync script keeps the token it is handed away from what it spawns and from the download host', async () => {

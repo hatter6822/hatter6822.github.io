@@ -257,8 +257,8 @@ test('every line anchor on the real page is one the snapshot resolved', async ()
 
 test('every anchored deep link on the real page names the resolved revision', async () => {
   // A line number against a branch is a line number on a moving target: the
-  // unpinned sync falls back to the artifact's generation commit, and a line
-  // resolved there is not a line on `main`.
+  // unpinned sync walks back from `main`'s head when that commit has no
+  // readable codebase map yet, and a line resolved there is not a line on `main`.
   const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
   const data = JSON.parse(await readFile(new URL('../../data/site-data.json', import.meta.url), 'utf8'));
 

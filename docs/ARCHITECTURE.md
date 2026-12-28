@@ -899,8 +899,9 @@ wholesale. Those copies said `546` build jobs while `index.html` said `574`.
   and a label it cannot resolve is reported rather than repointed — a
   declaration that moved file is an editorial decision. The href names the
   commit the line was resolved at (`sourceAnchorRef`) rather than `main`,
-  because the unpinned sync falls back to the artifact's generation commit and
-  a line resolved there is not a line on the branch tip.
+  because the unpinned sync walks back from `main`'s head when that commit has
+  no readable codebase map yet (0.39.3), and a line resolved there is not a
+  line on the branch tip.
 - **A coverage claim is gated on coverage.** The page says the Rust wrappers
   cover all the syscalls; `syscalls` counts Lean constructors and cannot see
   `sele4n-sys`, so `assertSyscallWrapperCoverage()` checks the correspondence
@@ -952,12 +953,15 @@ git clone --depth 1 seLe4n@main
      docs/execution-traces.json ─→ data/execution-traces.json  (simulator)
 ```
 
-- **The checkout is verified before anything is written.** The artifact is
-  generated at one commit and committed at another, so the tree it ships in can
-  contain Lean sources it never saw. `source_sync.source_digest` is recomputed
-  over the checkout; on a mismatch the sync fetches the commit the artifact
-  names and re-verifies there, and aborts if that fails too. Nothing is ever
-  built from a blend of two revisions.
+- **The checkout is verified before anything is written.**
+  `source_sync.source_digest` is recomputed over the checkout and must match,
+  so nothing is ever built from a blend of two revisions. Through 0.39.2 the
+  artifact was committed at one commit after being generated at another, and
+  on a mismatch the sync fetched the commit the artifact named and
+  re-verified there. Since 0.39.3 the map comes from the kernel CI's artifact
+  at exactly the checkout's commit (or from the tree, on commits that still
+  carry it) and a mismatch fails; see *The codebase map comes from the kernel
+  CI (0.39.3)*.
 - **Reproducing that digest needs Python's path ordering.** `PurePath` compares
   the parts tuple, so `SeLe4n/Kernel/API.lean` precedes `SeLe4n/Kernel.lean`; a
   flat string compare reverses them because `.` is 0x2E and `/` is 0x2F. Every
@@ -1268,12 +1272,13 @@ names the exact revision. It exists so a data change can be regenerated and
 reviewed against one known upstream commit; the scheduled sync keeps using
 `main`.
 
-A pinned run regenerates at the requested revision or not at all. The unpinned
-sync recovers from a source-digest mismatch by checking out the commit the
-artifact was generated at; a pinned run that did the same would silently
-produce a snapshot of a different revision while its log said `(SELE4N_REF)`,
-which a reviewer of the pin would take at face value. It fails instead and
-names the generation commit to pin.
+A pinned run regenerates at the requested revision or not at all: that
+commit's codebase map, from its tree or its CI artifact, or a failure. A run
+that settled on another revision would silently produce a snapshot of it
+while its log said `(SELE4N_REF)`, which a reviewer of the pin would take at
+face value. (Through 0.39.2 the unpinned sync recovered from a digest
+mismatch by checking out the artifact's generation commit; 0.39.3 removed
+that recovery.)
 
 The `lines` subtraction has the same discipline. `productionLocReproduction`
 checks that a physical count over the artifact's own production files
@@ -2133,7 +2138,7 @@ v4.
   `checkoutRelativePath()` (no absolute path, no `..`, no backslash, no NUL)
   and `inCheckout()`, and the clone sets `core.symlinks=false`, so a path in
   the artifact or a link in the tree cannot lead a read outside it.
-  `isSafeGitRef()` guards `SELE4N_REF` and the artifact's commit.
+  `isSafeGitRef()` guards `SELE4N_REF`.
 
 ### Nothing moves when the data lands
 
@@ -2420,3 +2425,47 @@ kernel's image-slimming change, through the sync workflow with the image
 report from push run 52192718227. The image is 3.87 MiB (was 4.21), compiled
 Lean 10,874 lines over 1,446 declarations (was 11,708 over 1,560), and the
 kernel's code 50,090 lines in all (was 50,892).
+
+## The codebase map comes from the kernel CI (0.39.3)
+
+seLe4n is stopping committing `docs/codebase_map.json`: the file is 26 MB,
+every kernel PR rewrote it, and it had grown to 53% of the kernel
+repository's history. The kernel CI now generates it on each push to `main`
+and uploads it as the artifact `codebase-map` from its Tier 0 job
+(`test-hygiene`), after Tier 0 has passed, on `push` and
+`workflow_dispatch` runs only.
+
+- **One reader for both CI artifacts.** `fetchCiArtifactEntry()` in
+  `sync-upstream.mjs` is the run → job → artifact → zip → entry path the
+  image report already took, now shared: a completed push or dispatch run
+  at exactly the commit (`ciRunCandidates`), the producing job passed
+  (`ciJobSucceeded`), an unexpired artifact (`liveArtifact`), and one plain
+  entry read with `unzip -p` (`artifactEntry`). The choices are pure
+  functions in `scripts/lib/kernel-ci.mjs`, tested on fixtures. The token
+  goes to api.github.com only, as before. The map's caps are 64 MiB for the
+  archive and 256 MiB for the JSON.
+- **The map is held to the checkout, with no recovery.** An artifact map must
+  name the checkout's commit (`repository.head.commit_sha`, the run's
+  `head_sha`) and its `source_digest` must equal the digest the sync computes
+  over the sources it parses (`codebaseMapProvenanceIssues`). A mismatch
+  fails the sync and names both commits. The generation-commit recovery is
+  gone: committing the map at one commit after generating it at another was
+  the only reason it existed.
+- **Older commits read the map from their tree.** Every commit from before
+  the kernel's change carries `docs/codebase_map.json`, and while a commit
+  does, the sync reads it there and skips the download
+  (`codebaseMapSource`), so `SELE4N_REF` keeps working for history. A
+  committed file cannot name the commit that contains it, so a tree map is
+  held to its digest alone. Later commits have no such file and only the
+  artifact applies. The site never generates the map: that would run the
+  kernel's Python against a checkout the sync treats as hostile input.
+- **Unpinned, an older revision is said out loud.** `main`'s runs cancel one
+  another, and the head's run may still be going or may have failed Tier 0.
+  The sync then walks back along `main`'s first-parent history, at most 20
+  commits, to the newest commit whose map it can read, warns naming it, and
+  records it as `commitSha`. A pinned run takes no walk.
+
+A real pinned run at seLe4n ffc9c96 (the bundled revision, which still carries
+the in-tree map) reproduced every snapshot byte for byte apart from
+`generatedAt` (the kernel block was skipped locally, where the artifact host is
+unreachable).

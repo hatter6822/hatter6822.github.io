@@ -14,7 +14,7 @@ This repository is the static website for **seLe4n**, a formally verified microk
 
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.39.2`
+**Website version:** `0.39.3`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands
@@ -35,6 +35,7 @@ node scripts/lib/map-runtime.test.mjs
 node scripts/lib/map-toolbar.test.mjs
 node scripts/lib/trace-analysis.test.mjs
 node scripts/lib/kernel-size.test.mjs
+node scripts/lib/kernel-ci.test.mjs
 node scripts/lib/run-runtime.test.mjs
 node scripts/lib/static-values.test.mjs
 node scripts/lib/source-anchors.test.mjs
@@ -144,8 +145,34 @@ that leaves the origin.
 
 `scripts/sync-upstream.mjs` is the only thing that fetches upstream. It clones
 seLe4n once and writes all four `data/*.json` snapshots from that single
-checkout (plus the kernel CI's image report at that same commit), after verifying the canonical artifact's `source_sync.source_digest`
-over the Lean sources it ships with.
+checkout, plus two files the kernel CI published at that same commit: the
+codebase map and the image report.
+
+- **The codebase map comes from the kernel CI**, not the checkout: artifact
+  `codebase-map` (`codebase_map.json`) of a completed `push` or
+  `workflow_dispatch` run of `lean_action_ci.yml` at exactly the commit, whose
+  Tier 0 job (`KERNEL_MAP_JOB`) passed. Commits from before the kernel stopped
+  committing `docs/codebase_map.json` carry it in their tree, and there the
+  tree is read and the download skipped (`codebaseMapSource`), so a pinned
+  sync of history still works. The site never generates the map: that would
+  run kernel code against a checkout the sync treats as hostile.
+- **The map is held to the checkout, with no recovery.** Its `source_digest`
+  must equal the digest the sync computes over the checkout's Lean sources,
+  and an artifact map must also name the checkout's commit
+  (`repository.head.commit_sha`; a committed map cannot name the commit that
+  contains it, so a tree map is held to the digest alone). A mismatch fails
+  the sync naming both commits (`codebaseMapProvenanceIssues`). There is no
+  generation-commit recovery any more; never add one back.
+- **One reader for both artifacts.** `fetchCiArtifactEntry()` is the
+  run → job → artifact → zip → entry path; the choices it makes are pure
+  functions in `scripts/lib/kernel-ci.mjs` (`ciRunCandidates`,
+  `ciJobSucceeded`, `liveArtifact`, `artifactEntry`), tested on fixtures. Do
+  not copy it for a third artifact; call it.
+- **Unpinned, an older revision is said out loud.** When `main`'s head has no
+  readable map (its run is unfinished, cancelled or failed Tier 0), the sync
+  walks back along first-parent history, at most `WALK_BACK_COMMITS` (20), to
+  the newest commit that has one, warns naming it, and records it as
+  `commitSha`. A pinned `SELE4N_REF` takes no walk.
 
 Three separate sync scripts preceded it and drifted: `site-data.json` was
 generated at one commit and `map-data.json` at another, and each re-derived the
@@ -183,9 +210,8 @@ the kernel generates it, and seLe4n's own README table is rendered from its
 - `SELE4N_REF=<40-hex commit> node scripts/sync-upstream.mjs` regenerates the
   snapshots at a pinned upstream revision, so a data change can be reviewed
   against one known commit. The snapshot still records `sourceRef: main`. A
-  pinned run regenerates at that revision or not at all: on a source-digest
-  mismatch it fails and names the artifact's generation commit, instead of
-  checking that commit out the way the unpinned sync recovers.
+  pinned run regenerates at that revision or not at all: that commit's
+  codebase map, from its tree or its CI artifact, or a failure.
 - `lines` is published only while a physical count over the artifact's own
   production files reproduces `production_loc` (`productionLocReproduction`);
   otherwise the subtraction would mix two counting methods and the sync
@@ -266,10 +292,9 @@ the kernel generates it, and seLe4n's own README table is rendered from its
   line publishes a wrong anchor that looks resolved.
 - **An anchored link names the commit its line belongs to**, recorded as
   `sourceAnchorRef` and written into the href in place of `main`. A line number
-  against a branch is a line number on a moving target: the unpinned sync falls
-  back to the artifact's generation commit when upstream has committed Lean
-  changes without regenerating the artifact, and a line resolved there is not a
-  line on `main`. Bare file and tree links still track `main` — only a link
+  against a branch is a line number on a moving target: the unpinned sync walks
+  back from `main`'s head when that commit has no readable codebase map yet,
+  and a line resolved there is not a line on `main`. Bare file and tree links still track `main` — only a link
   that carries a line carries a revision.
 - **"All the syscalls have wrappers" is verified before it is published.**
   `syscalls` counts Lean `SyscallId` constructors and knows nothing about
@@ -304,7 +329,8 @@ and never in place of it.
 
 - **The image comes from the kernel CI's own report.** `kernel-image-report.json`
   (`scripts/kernel_image_report.py`, artifact `rpi5-kernel-image`, job
-  `KERNEL_IMAGE_JOB`) is read from a run at **exactly the snapshot's commit**:
+  `KERNEL_IMAGE_JOB` in `kernel-ci.mjs`) is read through the same
+  `fetchCiArtifactEntry()` as the codebase map, from from a run at **exactly the snapshot's commit**:
   a `push` or `workflow_dispatch` run, never `pull_request` (that builds a merge
   commit), and only when the image job itself passed (the artifact is uploaded
   `if: always()`, so its presence is no evidence). No such run fails the sync,
@@ -1144,7 +1170,14 @@ The pipeline and CI:
   pinned by SHA. `workflows.test.mjs` holds all of this.
 - The sync treats the upstream checkout as hostile input: artifact-supplied
   paths go through `checkoutRelativePath` / `inCheckout()`, the clone sets
-  `core.symlinks=false`, and `SELE4N_REF` must pass `isSafeGitRef`.
+  `core.symlinks=false`, and `SELE4N_REF` must pass `isSafeGitRef`. It runs no
+  kernel code: the codebase map is the CI's artifact (or the tree's copy),
+  checked against a digest the sync computes itself, never generated here.
+- The sync reads exactly `SELE4N_REF`, `SELE4N_KERNEL_IMAGE` and the token
+  from its environment, and no workflow sets a `SELE4N_*` variable, so
+  nothing can pin the scheduled sync elsewhere or skip the map download
+  (`workflows.test.mjs`). Both CI artifacts are read with the same caps,
+  redirect rule and `unzip -Z1` / `unzip -p` of one plain entry.
 
 ### Colour and contrast
 
@@ -1179,6 +1212,7 @@ The codebase map recognizes the Operations.lean/Invariant.lean pair pattern. Pro
 | Deep-link line anchors | `scripts/lib/source-anchors.mjs` |
 | Per-subsystem figures | `SITE_SUBSYSTEMS` in `scripts/lib/canonical-map.mjs` |
 | Kernel size (image report, compiled and native lines) | `scripts/lib/kernel-size.mjs` |
+| Kernel CI artifacts (run, job, artifact, entry choice; map provenance) | `scripts/lib/kernel-ci.mjs` |
 | Upstream data pipeline | `scripts/sync-upstream.mjs` |
 | Canonical artifact contract | `scripts/lib/canonical-map.mjs` |
 | Locale key parity | `scripts/lib/i18n-locales.test.mjs`, `locales/*.json` |

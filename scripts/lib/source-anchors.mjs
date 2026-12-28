@@ -216,9 +216,9 @@ export function resolveSourceAnchors(anchors, readSource) {
  * `revision` is the commit the lines were resolved against, and it is written
  * into the href. A line number only means anything against a fixed revision:
  * these links used to say `blob/main/` while the sync had resolved them on an
- * older checkout — the artifact's generation commit, which the unpinned sync
- * falls back to when upstream has committed Lean changes without regenerating
- * the artifact. The published line was then the old commit's, on `main`'s
+ * older checkout — the commit the unpinned sync walks back to when `main`'s
+ * head has no readable codebase map yet (its CI run is unfinished or failed
+ * Tier 0). The published line was then the old commit's, on `main`'s
  * file. The bare file and tree links elsewhere on the page still track `main`;
  * only a link that carries a line names the revision that line belongs to.
  */
