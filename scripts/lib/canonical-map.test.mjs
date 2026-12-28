@@ -24,6 +24,7 @@ import {
   compareCanonicalPaths,
   crossCoreNonInterferenceCount,
   declarationIndexFromModules,
+  parsePrivateName,
   enforcementBoundarySize,
   excludedFrameworkModules,
   isArtifactProductionModule,
@@ -409,6 +410,18 @@ test('symbolsFromDeclarations places every call target exactly', () => {
   assert.deepEqual(barrier.byKind.def.map((d) => d.name), ['leaves', 'helper']);
   assert.deepEqual(Object.keys(barrier.byKind).sort(), ['def', 'theorem']);
   assert.deepEqual(Object.keys(barrier).sort(), ['byKind', 'callGraph']);
+});
+
+test('a schema 2.1 private target names its declaring module, and lands there', () => {
+  // Lean writes a private declaration as `_private.<Module>.0.<full name>`.
+  // Both modules declare a private `M.helper`; the name says which one.
+  const modules = callFixture();
+  modules[0].declarations[2].called = ['_private.M.Tlb.0.M.helper', '_private.M.Barrier.0.M.helper', '_private.M.Gone.0.M.helper'];
+  const index = declarationIndexFromModules(modules);
+  const barrier = symbolsFromDeclarations(modules[0].declarations, 'M.Barrier', index);
+  assert.deepEqual(plain(barrier.callGraph), { uses: ['M.Tlb#helper', 'helper'] });
+  assert.deepEqual(parsePrivateName('_private.SeLe4n.Kernel.API.0.SeLe4n.Kernel.f'), { module: 'SeLe4n.Kernel.API', fullName: 'SeLe4n.Kernel.f' });
+  assert.equal(parsePrivateName('SeLe4n.Kernel.f'), null);
 });
 
 test('symbolsFromDeclarations keeps a kind the interior UI does not group', () => {
