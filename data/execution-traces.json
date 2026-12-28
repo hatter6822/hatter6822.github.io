@@ -59,7 +59,7 @@
         {
           "name": "Kernel",
           "module": "SeLe4n.Model.State",
-          "line": 2530
+          "line": 2676
         }
       ],
       "invariants": []
@@ -210,7 +210,7 @@
         {
           "name": "perCoreTimerTickEntryState_preserves_refillsSound",
           "module": "SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry",
-          "line": 1460
+          "line": 1422
         }
       ],
       "invariants": [
@@ -269,7 +269,7 @@
           "covers": [
             "send"
           ],
-          "line": 1247
+          "line": 1245
         },
         {
           "name": "endpointReceiveDualOnCore_preserves_waitRingsConsistent",
@@ -282,7 +282,7 @@
           "covers": [
             "receive"
           ],
-          "line": 1316
+          "line": 1314
         },
         {
           "name": "endpointCallOnCore_preserves_waitRingsConsistent",
@@ -295,7 +295,7 @@
           "covers": [
             "call"
           ],
-          "line": 1466
+          "line": 1464
         },
         {
           "name": "endpointReplyOnCore_preserves_waitRingsConsistent",
@@ -308,7 +308,7 @@
           "covers": [
             "reply"
           ],
-          "line": 1592
+          "line": 1590
         },
         {
           "name": "notificationSignal_preserves_waitRingsConsistent",
@@ -316,7 +316,7 @@
           "subject": {
             "name": "notificationSignal",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 11021
+            "line": 11064
           },
           "covers": [],
           "line": 358
@@ -327,7 +327,7 @@
           "subject": {
             "name": "notificationWait",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 11236
+            "line": 11279
           },
           "covers": [],
           "line": 476
@@ -416,7 +416,7 @@
             {
               "name": "ipcInvariantFull",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5149
+              "line": 5038
             },
             {
               "name": "ipcInvariant",
@@ -429,7 +429,7 @@
               "line": 47
             }
           ],
-          "line": 1523
+          "line": 1496
         }
       ],
       "runtimeCheck": {
@@ -464,7 +464,7 @@
             {
               "name": "ipcInvariantFull",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 5149
+              "line": 5038
             },
             {
               "name": "replyCallerLinkage",
@@ -472,7 +472,7 @@
               "line": 1268
             }
           ],
-          "line": 1523
+          "line": 1496
         },
         {
           "name": "endpointCallOnCore_preserves_replyCallerLinkageReciprocal",
@@ -485,7 +485,7 @@
           "covers": [
             "call"
           ],
-          "line": 598
+          "line": 490
         },
         {
           "name": "replyDelivery_preserves_replyCallerLinkageReciprocal",
@@ -493,12 +493,12 @@
           "subject": {
             "name": "removeCallerReplyFrame",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 7175
+            "line": 7152
           },
           "covers": [
             "reply"
           ],
-          "line": 12748
+          "line": 11519
         }
       ]
     },
@@ -519,12 +519,12 @@
           "subject": {
             "name": "timerTickOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-            "line": 1758
+            "line": 1471
           },
           "covers": [
             "timer"
           ],
-          "line": 2496
+          "line": 2356
         }
       ],
       "runtimeCheck": {
@@ -550,12 +550,12 @@
           "subject": {
             "name": "timerTickOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-            "line": 1758
+            "line": 1471
           },
           "covers": [
             "timer"
           ],
-          "line": 2529
+          "line": 2389
         },
         {
           "name": "handleRescheduleSgiOnCore_preserves_queueCurrentConsistentOnCore",
@@ -594,12 +594,12 @@
           "subject": {
             "name": "timerTickOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-            "line": 1758
+            "line": 1471
           },
           "covers": [
             "timer"
           ],
-          "line": 2032
+          "line": 1893
         },
         {
           "name": "handleRescheduleSgiOnCore_preserves_currentThreadValidOnCore",
@@ -1179,7 +1179,7 @@
           "covers": [
             "syscall"
           ],
-          "line": 1446
+          "line": 1408
         },
         {
           "name": "perCoreTimerTickEntryState_preserves_refillsSound",
@@ -1187,12 +1187,12 @@
           "subject": {
             "name": "timerTickBracket",
             "module": "SeLe4n.Kernel.SchedLockBracket",
-            "line": 545
+            "line": 543
           },
           "covers": [
             "timer"
           ],
-          "line": 1460
+          "line": 1422
         },
         {
           "name": "perCoreRescheduleEntryState_preserves_refillsSound",
@@ -1200,12 +1200,12 @@
           "subject": {
             "name": "rescheduleBracket",
             "module": "SeLe4n.Kernel.SchedLockBracket",
-            "line": 564
+            "line": 562
           },
           "covers": [
             "schedule"
           ],
-          "line": 1478
+          "line": 1440
         },
         {
           "name": "interruptEntryState_preserves_refillsSound",
@@ -1218,7 +1218,7 @@
           "covers": [
             "interrupt"
           ],
-          "line": 1747
+          "line": 1709
         }
       ],
       "runtimeCheck": {
@@ -1921,7 +1921,7 @@
               "ref": {
                 "name": "replyTransferOnCoreChecked",
                 "module": "SeLe4n.Kernel.IPC.CrossCore.Fault",
-                "line": 820
+                "line": 792
               },
               "result": "pass"
             }
@@ -3369,12 +3369,12 @@
             {
               "name": "sliceExpireOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1268
+              "line": 1141
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             }
           ],
           "kind": "syscall",
@@ -3419,7 +3419,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1907
+                "line": 1617
               },
               "result": "pass"
             }
@@ -3899,7 +3899,7 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             }
           ],
           "kind": "timer",
@@ -3934,17 +3934,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "sliceExpireOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1268
+              "line": 1141
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             }
           ],
           "kind": "timer",
@@ -4035,7 +4035,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1907
+                "line": 1617
               },
               "result": "pass"
             }
@@ -4077,7 +4077,7 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             }
           ],
           "kind": "timer",
@@ -4264,12 +4264,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             },
             {
               "name": "SchedContext.tickExhausts",
@@ -4279,12 +4279,12 @@
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1488
+              "line": 1276
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1288
+              "line": 1161
             },
             {
               "name": "SchedContext.chargeBudget",
@@ -4299,7 +4299,7 @@
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4349,12 +4349,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             },
             {
               "name": "SchedContext.tickExhausts",
@@ -4364,12 +4364,12 @@
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1488
+              "line": 1276
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1288
+              "line": 1161
             },
             {
               "name": "SchedContext.chargeBudget",
@@ -4384,7 +4384,7 @@
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4423,12 +4423,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             },
             {
               "name": "SchedContext.tickExhausts",
@@ -4488,12 +4488,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             },
             {
               "name": "SchedContext.tickExhausts",
@@ -4503,12 +4503,12 @@
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1488
+              "line": 1276
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1288
+              "line": 1161
             },
             {
               "name": "SchedContext.chargeBudget",
@@ -4523,7 +4523,7 @@
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4733,17 +4733,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1109
+              "line": 988
             },
             {
               "name": "refillSchedContext",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 206
+              "line": 201
             },
             {
               "name": "SchedContext.releaseReadyHead",
@@ -4753,12 +4753,12 @@
             {
               "name": "refillWakeOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 736
+              "line": 621
             },
             {
               "name": "rescheduleIfPendingOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1719
+              "line": 1434
             },
             {
               "name": "handleRescheduleOnCoreState",
@@ -4826,12 +4826,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             },
             {
               "name": "SchedContext.tickExhausts",
@@ -4880,12 +4880,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             },
             {
               "name": "SchedContext.tickExhausts",
@@ -4895,12 +4895,12 @@
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1488
+              "line": 1276
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1288
+              "line": 1161
             },
             {
               "name": "SchedContext.chargeBudget",
@@ -4915,7 +4915,7 @@
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -5025,17 +5025,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1109
+              "line": 988
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1590
+              "line": 1306
             }
           ],
           "kind": "timer",
@@ -5071,17 +5071,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1109
+              "line": 988
             },
             {
               "name": "refillSchedContext",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 206
+              "line": 201
             },
             {
               "name": "SchedContext.releaseReadyHead",
@@ -5091,12 +5091,12 @@
             {
               "name": "refillWakeOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 736
+              "line": 621
             },
             {
               "name": "rescheduleIfPendingOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1719
+              "line": 1434
             },
             {
               "name": "handleRescheduleOnCoreState",
@@ -5164,12 +5164,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1758
+              "line": 1471
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1109
+              "line": 988
             }
           ],
           "kind": "timer",
@@ -8322,7 +8322,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1907
+                "line": 1617
               },
               "result": "pass"
             }
@@ -8681,7 +8681,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1907
+                "line": 1617
               },
               "result": "pass"
             }
@@ -8996,7 +8996,7 @@
             {
               "name": "setThreadCpuAffinityWithMigration",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3387
+              "line": 3111
             }
           ],
           "kind": "syscall",
@@ -9089,7 +9089,7 @@
               "ref": {
                 "name": "setThreadCpuAffinityOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 3458
+                "line": 3182
               },
               "result": "pass"
             }
@@ -9133,17 +9133,17 @@
             {
               "name": "setThreadCpuAffinityWithMigration",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3387
+              "line": 3111
             },
             {
               "name": "vacateForAffinityChange",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3300
+              "line": 3024
             },
             {
               "name": "requeueVacatedOnNewHome",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3311
+              "line": 3035
             }
           ],
           "kind": "syscall",
@@ -9236,7 +9236,7 @@
               "ref": {
                 "name": "setThreadCpuAffinityOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 3458
+                "line": 3182
               },
               "result": "pass"
             }
@@ -10964,12 +10964,12 @@
             {
               "name": "sliceExpireOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1268
+              "line": 1141
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 572
+              "line": 457
             }
           ],
           "kind": "syscall",
@@ -11014,7 +11014,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1907
+                "line": 1617
               },
               "result": "pass"
             }
@@ -11551,7 +11551,7 @@
       ]
     }
   ],
-  "sourceRef": "e3952898be22a2f8203c11295c405d49c95894aa",
-  "kernelCommit": "e395289",
-  "kernelVersion": "0.37.217"
+  "sourceRef": "ffc9c96e8e985431cc0dfd0ea76310da8936bf2d",
+  "kernelCommit": "ffc9c96",
+  "kernelVersion": "0.37.220"
 }

@@ -1,9 +1,9 @@
 {
-  "version": "0.37.217",
+  "version": "0.37.220",
   "leanVersion": "4.37.1",
-  "modules": 737,
-  "lines": "656,177",
-  "theorems": 27090,
+  "modules": 735,
+  "lines": "651,122",
+  "theorems": 26897,
   "syscalls": 45,
   "invocationLabels": [
     1,
@@ -55,7 +55,7 @@
   "subsystems": {
     "scheduler": {
       "modules": 60,
-      "theorems": 2696
+      "theorems": 2639
     },
     "capability": {
       "modules": 24,
@@ -74,16 +74,16 @@
       "theorems": 282
     },
     "ipc": {
-      "modules": 232,
-      "theorems": 7899
+      "modules": 230,
+      "theorems": 7792
     },
     "lifecycle": {
       "modules": 20,
-      "theorems": 748
+      "theorems": 745
     },
     "sched-context": {
       "modules": 34,
-      "theorems": 1332
+      "theorems": 1330
     },
     "concurrency": {
       "modules": 35,
@@ -91,11 +91,11 @@
     },
     "information-flow": {
       "modules": 43,
-      "theorems": 2179
+      "theorems": 2176
     },
     "architecture": {
       "modules": 57,
-      "theorems": 2026
+      "theorems": 2019
     },
     "register-decode": {
       "modules": 1,
@@ -107,7 +107,7 @@
     },
     "ipc-structural": {
       "modules": 4,
-      "theorems": 421
+      "theorems": 379
     },
     "ipc-endpoint-preservation": {
       "modules": 1,
@@ -119,19 +119,19 @@
     },
     "model": {
       "modules": 35,
-      "theorems": 2651
+      "theorems": 2641
     },
     "model-object": {
       "modules": 12,
-      "theorems": 966
+      "theorems": 964
     },
     "model-state": {
       "modules": 1,
-      "theorems": 755
+      "theorems": 746
     },
     "model-object-state": {
       "modules": 13,
-      "theorems": 1721
+      "theorems": 1710
     }
   },
   "sourceAnchors": {
@@ -156,10 +156,10 @@
     },
     "SeLe4n/Model/Object/Types.lean": {
       "TCB": 13,
-      "Endpoint": 1334,
-      "Notification": 1424,
-      "CNode": 1764,
-      "Untyped": 1965
+      "Endpoint": 1309,
+      "Notification": 1399,
+      "CNode": 1739,
+      "Untyped": 1940
     },
     "SeLe4n/Model/Object/Structures.lean": {
       "VSpaceRoot": 203,
@@ -172,7 +172,7 @@
       "IpcMessage": 1268
     },
     "SeLe4n/Model/State.lean": {
-      "SystemState": 1521
+      "SystemState": 1667
     },
     "SeLe4n/Kernel/Scheduler/ReadyTable.lean": {
       "RunQueueEnds": 84
@@ -211,26 +211,26 @@
       "notificationSignalChecked": 578
     },
     "SeLe4n/Kernel/Scheduler/Operations/Core.lean": {
-      "scheduleEffectiveOnCore": 572,
-      "timerTickOnCore": 1758
+      "scheduleEffectiveOnCore": 457,
+      "timerTickOnCore": 1471
     }
   },
-  "sourceAnchorRef": "e3952898be22a2f8203c11295c405d49c95894aa",
-  "commitSha": "e395289",
-  "updatedAt": "2026-12-28T00:08:39.000Z",
+  "sourceAnchorRef": "ffc9c96e8e985431cc0dfd0ea76310da8936bf2d",
+  "commitSha": "ffc9c96",
+  "updatedAt": "2026-12-28T10:21:48.000Z",
   "sourceRepo": "swva-technologies/seLe4n",
   "sourceRef": "main",
   "metricsSource": "docs/codebase_map.json",
   "metricsScope": "production",
   "schemaVersion": "2.1.0",
-  "sourceDigest": "eb6f4c1df287d2bdd702c5b83a0547795a1a46b896a4bd1f28ed59a7f00572ff",
-  "generatedAt": "2026-12-28T01:13:12.066Z",
+  "sourceDigest": "1ea93d57252ef8d545d5a6b16a9af65051d39d3c7ba520f169631d042aa07576",
+  "generatedAt": "2026-12-28T15:06:16.523Z",
   "kernel": {
-    "imageRunId": 52192718227,
-    "imageBytes": 4060136,
-    "textBytes": 3988108,
-    "dataBytes": 66536,
-    "noloadBytes": 69888080,
+    "imageRunId": 52274903080,
+    "imageBytes": 3953640,
+    "textBytes": 3885708,
+    "dataBytes": 62440,
+    "noloadBytes": 69888032,
     "rustLines": 38841,
     "rustCrates": [
       {
@@ -244,13 +244,13 @@
     ],
     "asmLines": 375,
     "asmFiles": 4,
-    "leanLines": 10874,
-    "leanDeclarations": 1446,
-    "leanModules": 268,
-    "leanInlinedLines": 11713,
-    "leanInlinedDeclarations": 1920,
-    "imageMiB": 3.87,
-    "textMiB": 3.8,
-    "codeLines": 50090
+    "leanLines": 10520,
+    "leanDeclarations": 1416,
+    "leanModules": 263,
+    "leanInlinedLines": 11593,
+    "leanInlinedDeclarations": 1904,
+    "imageMiB": 3.77,
+    "textMiB": 3.71,
+    "codeLines": 49736
   }
 }
