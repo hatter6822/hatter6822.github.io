@@ -330,7 +330,7 @@ and never in place of it.
 - **The image comes from the kernel CI's own report.** `kernel-image-report.json`
   (`scripts/kernel_image_report.py`, artifact `rpi5-kernel-image`, job
   `KERNEL_IMAGE_JOB` in `kernel-ci.mjs`) is read through the same
-  `fetchCiArtifactEntry()` as the codebase map, from from a run at **exactly the snapshot's commit**:
+  `fetchCiArtifactEntry()` as the codebase map, from a run at **exactly the snapshot's commit**:
   a `push` or `workflow_dispatch` run, never `pull_request` (that builds a merge
   commit), and only when the image job itself passed (the artifact is uploaded
   `if: always()`, so its presence is no evidence). No such run fails the sync,
