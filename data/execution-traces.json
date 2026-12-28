@@ -54,12 +54,12 @@
         {
           "name": "KernelM",
           "module": "SeLe4n.Prelude",
-          "line": 1650
+          "line": 1675
         },
         {
           "name": "Kernel",
           "module": "SeLe4n.Model.State",
-          "line": 2604
+          "line": 2530
         }
       ],
       "invariants": []
@@ -73,12 +73,12 @@
         {
           "name": "composedNonInterference_step",
           "module": "SeLe4n.Kernel.InformationFlow.Invariant.Composition",
-          "line": 460
+          "line": 466
         },
         {
           "name": "composedNonInterference_trace",
           "module": "SeLe4n.Kernel.InformationFlow.Invariant.Composition",
-          "line": 503
+          "line": 509
         },
         {
           "name": "crossCoreNonInterference",
@@ -96,7 +96,7 @@
         {
           "name": "endpointFlowGate_implies_securityFlowsTo",
           "module": "SeLe4n.Kernel.InformationFlow.Policy",
-          "line": 2326
+          "line": 2375
         },
         {
           "name": "securityFlowsTo",
@@ -141,7 +141,7 @@
         {
           "name": "PagePermissions.ofNat?",
           "module": "SeLe4n.Model.Object.Structures",
-          "line": 3838
+          "line": 3870
         }
       ],
       "invariants": [
@@ -158,7 +158,7 @@
         {
           "name": "syscallEntryChecked_preserves_proofLayerInvariantBundle",
           "module": "SeLe4n.Kernel.API",
-          "line": 11305
+          "line": 11386
         },
         {
           "name": "proofLayerInvariantBundle",
@@ -182,7 +182,7 @@
         {
           "name": "refill_window_bound",
           "module": "SeLe4n.Kernel.SchedContext.Budget",
-          "line": 2339
+          "line": 2418
         }
       ],
       "invariants": [
@@ -200,7 +200,7 @@
         {
           "name": "SeLe4n.Kernel.SchedContext.chargeBudget_releaseKey_gt",
           "module": "SeLe4n.Kernel.SchedContext.ReleaseLinks",
-          "line": 2070
+          "line": 2160
         },
         {
           "name": "insert_preserves_sorted",
@@ -210,7 +210,7 @@
         {
           "name": "perCoreTimerTickEntryState_preserves_refillsSound",
           "module": "SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry",
-          "line": 1339
+          "line": 1460
         }
       ],
       "invariants": [
@@ -255,7 +255,7 @@
       "predicate": {
         "name": "waitRingsConsistent",
         "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 618
+        "line": 651
       },
       "preservedBy": [
         {
@@ -269,7 +269,7 @@
           "covers": [
             "send"
           ],
-          "line": 968
+          "line": 1247
         },
         {
           "name": "endpointReceiveDualOnCore_preserves_waitRingsConsistent",
@@ -282,7 +282,7 @@
           "covers": [
             "receive"
           ],
-          "line": 981
+          "line": 1316
         },
         {
           "name": "endpointCallOnCore_preserves_waitRingsConsistent",
@@ -295,7 +295,7 @@
           "covers": [
             "call"
           ],
-          "line": 1009
+          "line": 1466
         },
         {
           "name": "endpointReplyOnCore_preserves_waitRingsConsistent",
@@ -308,7 +308,7 @@
           "covers": [
             "reply"
           ],
-          "line": 1124
+          "line": 1592
         },
         {
           "name": "notificationSignal_preserves_waitRingsConsistent",
@@ -316,7 +316,7 @@
           "subject": {
             "name": "notificationSignal",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 10904
+            "line": 11021
           },
           "covers": [],
           "line": 358
@@ -327,10 +327,10 @@
           "subject": {
             "name": "notificationWait",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 11119
+            "line": 11236
           },
           "covers": [],
-          "line": 441
+          "line": 476
         },
         {
           "name": "declassifyObjectFromCore_preserves_proofLayerInvariantBundle",
@@ -357,7 +357,7 @@
       "runtimeCheck": {
         "name": "waitRingsConsistentChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 365
+        "line": 367
       }
     },
     {
@@ -368,7 +368,7 @@
       "predicate": {
         "name": "ipcSchedulerContractPredicates",
         "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 418
+        "line": 419
       },
       "preservedBy": [
         {
@@ -387,7 +387,7 @@
       "runtimeCheck": {
         "name": "blockedOnReceiveNotRunnableChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 430
+        "line": 434
       }
     },
     {
@@ -398,7 +398,7 @@
       "predicate": {
         "name": "notificationQueueWellFormed",
         "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 40
+        "line": 41
       },
       "preservedBy": [
         {
@@ -407,7 +407,7 @@
           "subject": {
             "name": "dispatchSyscallChecked",
             "module": "SeLe4n.Kernel.API",
-            "line": 9838
+            "line": 9919
           },
           "covers": [
             "syscall"
@@ -416,20 +416,20 @@
             {
               "name": "ipcInvariantFull",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 4913
+              "line": 5149
             },
             {
               "name": "ipcInvariant",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 53
+              "line": 54
             },
             {
               "name": "notificationInvariant",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 46
+              "line": 47
             }
           ],
-          "line": 1532
+          "line": 1523
         }
       ],
       "runtimeCheck": {
@@ -446,7 +446,7 @@
       "predicate": {
         "name": "replyCallerLinkageReciprocal",
         "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-        "line": 993
+        "line": 1229
       },
       "preservedBy": [
         {
@@ -455,7 +455,7 @@
           "subject": {
             "name": "dispatchSyscallChecked",
             "module": "SeLe4n.Kernel.API",
-            "line": 9838
+            "line": 9919
           },
           "covers": [
             "syscall"
@@ -464,15 +464,15 @@
             {
               "name": "ipcInvariantFull",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 4913
+              "line": 5149
             },
             {
               "name": "replyCallerLinkage",
               "module": "SeLe4n.Kernel.IPC.Invariant.Defs",
-              "line": 1032
+              "line": 1268
             }
           ],
-          "line": 1532
+          "line": 1523
         },
         {
           "name": "endpointCallOnCore_preserves_replyCallerLinkageReciprocal",
@@ -493,12 +493,12 @@
           "subject": {
             "name": "removeCallerReplyFrame",
             "module": "SeLe4n.Kernel.IPC.Operations.Endpoint",
-            "line": 7155
+            "line": 7175
           },
           "covers": [
             "reply"
           ],
-          "line": 12744
+          "line": 12748
         }
       ]
     },
@@ -519,7 +519,7 @@
           "subject": {
             "name": "timerTickOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-            "line": 1703
+            "line": 1758
           },
           "covers": [
             "timer"
@@ -550,7 +550,7 @@
           "subject": {
             "name": "timerTickOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-            "line": 1703
+            "line": 1758
           },
           "covers": [
             "timer"
@@ -563,7 +563,7 @@
           "subject": {
             "name": "handleRescheduleSgiOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-            "line": 2301
+            "line": 2310
           },
           "covers": [
             "schedule"
@@ -594,7 +594,7 @@
           "subject": {
             "name": "timerTickOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-            "line": 1703
+            "line": 1758
           },
           "covers": [
             "timer"
@@ -607,7 +607,7 @@
           "subject": {
             "name": "handleRescheduleSgiOnCore",
             "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-            "line": 2301
+            "line": 2310
           },
           "covers": [
             "schedule"
@@ -638,7 +638,7 @@
           "subject": {
             "name": "SchedContext.chargeBudget",
             "module": "SeLe4n.Kernel.SchedContext.Budget",
-            "line": 1097
+            "line": 1176
           },
           "covers": [
             "timer"
@@ -691,7 +691,7 @@
           "subject": {
             "name": "cspaceMintWithCdt",
             "module": "SeLe4n.Kernel.Capability.Operations",
-            "line": 2666
+            "line": 2710
           },
           "covers": [
             "cspaceMint"
@@ -711,7 +711,7 @@
           "subject": {
             "name": "cspaceCopy",
             "module": "SeLe4n.Kernel.Capability.Operations",
-            "line": 2456
+            "line": 2500
           },
           "covers": [
             "cspaceCopy"
@@ -771,7 +771,7 @@
           "subject": {
             "name": "untypedRetypeFromCap",
             "module": "SeLe4n.Kernel.API",
-            "line": 4153
+            "line": 4219
           },
           "covers": [
             "untypedRetype"
@@ -783,7 +783,7 @@
               "line": 510
             }
           ],
-          "line": 4693
+          "line": 4756
         },
         {
           "name": "endpointCallCrossCoreDispatch_preserves_capabilityInvariantBundle",
@@ -809,7 +809,7 @@
       "runtimeCheck": {
         "name": "cdtLinksConsistentCheck",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 568
+        "line": 590
       }
     },
     {
@@ -829,7 +829,7 @@
           "subject": {
             "name": "cspaceMintWithCdt",
             "module": "SeLe4n.Kernel.Capability.Operations",
-            "line": 2666
+            "line": 2710
           },
           "covers": [
             "cspaceMint"
@@ -849,7 +849,7 @@
           "subject": {
             "name": "cspaceCopy",
             "module": "SeLe4n.Kernel.Capability.Operations",
-            "line": 2456
+            "line": 2500
           },
           "covers": [
             "cspaceCopy"
@@ -922,7 +922,7 @@
           "subject": {
             "name": "UntypedStage",
             "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-            "line": 608
+            "line": 702
           },
           "covers": [],
           "within": [
@@ -938,7 +938,7 @@
       "runtimeCheck": {
         "name": "untypedFreeIndexChecks",
         "module": "SeLe4n.Testing.InvariantChecks",
-        "line": 631
+        "line": 652
       },
       "scope": "The theorem is about UntypedStage, the untyped stage of one carve: through a slot with a derivation child the carve starts at the capability's free index, through a childless one it starts at 0 over a region that records no child, which is how a retype resets the region. The retype window the kernel dispatches runs its carves one after another (RetypeWindowSteps), but no theorem at this revision states that the window preserves untypedMemoryInvariant."
     },
@@ -959,7 +959,7 @@
           "subject": {
             "name": "UntypedStage",
             "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-            "line": 608
+            "line": 702
           },
           "covers": [],
           "within": [
@@ -1132,7 +1132,7 @@
       "predicate": {
         "name": "auditLogBounded",
         "module": "SeLe4n.Kernel.InformationFlow.AuditRecord",
-        "line": 524
+        "line": 552
       },
       "preservedBy": [
         {
@@ -1174,12 +1174,12 @@
           "subject": {
             "name": "syscallDispatchCrossCoreBracketedStepWords",
             "module": "SeLe4n.Kernel.SyscallDispatchEntry",
-            "line": 551
+            "line": 625
           },
           "covers": [
             "syscall"
           ],
-          "line": 1325
+          "line": 1446
         },
         {
           "name": "perCoreTimerTickEntryState_preserves_refillsSound",
@@ -1192,7 +1192,7 @@
           "covers": [
             "timer"
           ],
-          "line": 1339
+          "line": 1460
         },
         {
           "name": "perCoreRescheduleEntryState_preserves_refillsSound",
@@ -1200,12 +1200,12 @@
           "subject": {
             "name": "rescheduleBracket",
             "module": "SeLe4n.Kernel.SchedLockBracket",
-            "line": 563
+            "line": 564
           },
           "covers": [
             "schedule"
           ],
-          "line": 1357
+          "line": 1478
         },
         {
           "name": "interruptEntryState_preserves_refillsSound",
@@ -1218,7 +1218,7 @@
           "covers": [
             "interrupt"
           ],
-          "line": 1625
+          "line": 1747
         }
       ],
       "runtimeCheck": {
@@ -1399,12 +1399,12 @@
             {
               "name": "dispatchSyscallChecked",
               "module": "SeLe4n.Kernel.API",
-              "line": 9838
+              "line": 9919
             },
             {
               "name": "dispatchWithCapChecked",
               "module": "SeLe4n.Kernel.API",
-              "line": 7738
+              "line": 7819
             }
           ],
           "kind": "syscall",
@@ -1432,7 +1432,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -1482,7 +1482,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -1546,12 +1546,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -1591,7 +1591,7 @@
             {
               "name": "dispatchSyscallChecked",
               "module": "SeLe4n.Kernel.API",
-              "line": 9838
+              "line": 9919
             },
             {
               "name": "endpointCallCrossCoreDispatchChecked",
@@ -1634,7 +1634,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -1684,7 +1684,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -1783,12 +1783,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -1861,7 +1861,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -2007,7 +2007,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -2057,7 +2057,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -2121,12 +2121,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -2320,7 +2320,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -2371,7 +2371,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "skip"
             },
@@ -2444,7 +2444,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -2495,7 +2495,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "skip"
             },
@@ -2562,7 +2562,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -2613,7 +2613,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "skip"
             },
@@ -2669,7 +2669,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -2719,7 +2719,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -2782,12 +2782,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -3005,7 +3005,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -3145,7 +3145,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -3265,7 +3265,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -3364,17 +3364,17 @@
             {
               "name": "dispatchYield",
               "module": "SeLe4n.Kernel.API",
-              "line": 8221
+              "line": 8302
             },
             {
               "name": "sliceExpireOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1213
+              "line": 1268
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             }
           ],
           "kind": "syscall",
@@ -3399,7 +3399,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -3419,7 +3419,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1852
+                "line": 1907
               },
               "result": "pass"
             }
@@ -3482,7 +3482,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -3615,7 +3615,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -3727,12 +3727,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -3899,7 +3899,7 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             }
           ],
           "kind": "timer",
@@ -3934,17 +3934,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "sliceExpireOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1213
+              "line": 1268
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             }
           ],
           "kind": "timer",
@@ -3990,7 +3990,7 @@
             {
               "name": "dispatchYield",
               "module": "SeLe4n.Kernel.API",
-              "line": 8221
+              "line": 8302
             }
           ],
           "kind": "syscall",
@@ -4015,7 +4015,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -4035,7 +4035,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1852
+                "line": 1907
               },
               "result": "pass"
             }
@@ -4077,7 +4077,7 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             }
           ],
           "kind": "timer",
@@ -4264,42 +4264,42 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             },
             {
               "name": "SchedContext.tickExhausts",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 2357
+              "line": 2436
             },
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1433
+              "line": 1488
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1233
+              "line": 1288
             },
             {
               "name": "SchedContext.chargeBudget",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 1097
+              "line": 1176
             },
             {
               "name": "releasePlace",
               "module": "SeLe4n.Kernel.SchedContext.ReleaseLinks",
-              "line": 2305
+              "line": 2395
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4349,42 +4349,42 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             },
             {
               "name": "SchedContext.tickExhausts",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 2357
+              "line": 2436
             },
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1433
+              "line": 1488
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1233
+              "line": 1288
             },
             {
               "name": "SchedContext.chargeBudget",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 1097
+              "line": 1176
             },
             {
               "name": "releasePlace",
               "module": "SeLe4n.Kernel.SchedContext.ReleaseLinks",
-              "line": 2305
+              "line": 2395
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4423,22 +4423,22 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             },
             {
               "name": "SchedContext.tickExhausts",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 2357
+              "line": 2436
             },
             {
               "name": "SchedContext.chargeBudget",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 1097
+              "line": 1176
             },
             {
               "name": "SchedContext.scheduleUsed",
@@ -4488,42 +4488,42 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             },
             {
               "name": "SchedContext.tickExhausts",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 2357
+              "line": 2436
             },
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1433
+              "line": 1488
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1233
+              "line": 1288
             },
             {
               "name": "SchedContext.chargeBudget",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 1097
+              "line": 1176
             },
             {
               "name": "releasePlace",
               "module": "SeLe4n.Kernel.SchedContext.ReleaseLinks",
-              "line": 2305
+              "line": 2395
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4588,12 +4588,12 @@
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4638,12 +4638,12 @@
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4688,12 +4688,12 @@
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4733,17 +4733,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1107
+              "line": 1109
             },
             {
               "name": "refillSchedContext",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 204
+              "line": 206
             },
             {
               "name": "SchedContext.releaseReadyHead",
@@ -4753,22 +4753,22 @@
             {
               "name": "refillWakeOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 734
+              "line": 736
             },
             {
               "name": "rescheduleIfPendingOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1664
+              "line": 1719
             },
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "candidateOutranksCurrentOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2176
+              "line": 2185
             }
           ],
           "kind": "timer",
@@ -4826,22 +4826,22 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             },
             {
               "name": "SchedContext.tickExhausts",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 2357
+              "line": 2436
             },
             {
               "name": "SchedContext.chargeBudget",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 1097
+              "line": 1176
             },
             {
               "name": "SchedContext.scheduleUsed",
@@ -4880,42 +4880,42 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             },
             {
               "name": "SchedContext.tickExhausts",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 2357
+              "line": 2436
             },
             {
               "name": "budgetExhaustOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1433
+              "line": 1488
             },
             {
               "name": "spendBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1233
+              "line": 1288
             },
             {
               "name": "SchedContext.chargeBudget",
               "module": "SeLe4n.Kernel.SchedContext.Budget",
-              "line": 1097
+              "line": 1176
             },
             {
               "name": "releasePlace",
               "module": "SeLe4n.Kernel.SchedContext.ReleaseLinks",
-              "line": 2305
+              "line": 2395
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -4980,12 +4980,12 @@
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -5025,17 +5025,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1107
+              "line": 1109
             },
             {
               "name": "timerTickBudgetOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1535
+              "line": 1590
             }
           ],
           "kind": "timer",
@@ -5071,17 +5071,17 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1107
+              "line": 1109
             },
             {
               "name": "refillSchedContext",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 204
+              "line": 206
             },
             {
               "name": "SchedContext.releaseReadyHead",
@@ -5091,22 +5091,22 @@
             {
               "name": "refillWakeOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 734
+              "line": 736
             },
             {
               "name": "rescheduleIfPendingOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1664
+              "line": 1719
             },
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "candidateOutranksCurrentOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2176
+              "line": 2185
             }
           ],
           "kind": "timer",
@@ -5164,12 +5164,12 @@
             {
               "name": "timerTickOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1703
+              "line": 1758
             },
             {
               "name": "processReplenishmentsDueOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1107
+              "line": 1109
             }
           ],
           "kind": "timer",
@@ -5381,7 +5381,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -5431,7 +5431,7 @@
               "ref": {
                 "name": "decodeCSpaceMintArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 467
+                "line": 486
               },
               "result": "pass"
             },
@@ -5484,22 +5484,22 @@
             {
               "name": "decodeCSpaceMintArgs",
               "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-              "line": 467
+              "line": 486
             },
             {
               "name": "resolveCNodeOpSlots",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 1027
+              "line": 1071
             },
             {
               "name": "mintMaskedRights",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 3417
+              "line": 3461
             },
             {
               "name": "cspaceMintWithCdt",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 2666
+              "line": 2710
             }
           ],
           "guarantees": [
@@ -5574,7 +5574,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -5624,7 +5624,7 @@
               "ref": {
                 "name": "decodeCSpaceMintArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 467
+                "line": 486
               },
               "result": "pass"
             },
@@ -5664,12 +5664,12 @@
             {
               "name": "mintDerivedCap",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 1552
+              "line": 1596
             },
             {
               "name": "cspaceMintWithCdt",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 2666
+              "line": 2710
             }
           ],
           "guarantees": [
@@ -5744,7 +5744,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -5794,7 +5794,7 @@
               "ref": {
                 "name": "decodeCSpaceMintArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 467
+                "line": 486
               },
               "result": "pass"
             },
@@ -5804,7 +5804,7 @@
               "ref": {
                 "name": "resolveCNodeOpSlots",
                 "module": "SeLe4n.Kernel.Capability.Operations",
-                "line": 1027
+                "line": 1071
               },
               "result": "fail",
               "error": "targetSlotOccupied"
@@ -5817,7 +5817,7 @@
             {
               "name": "resolveCNodeOpSlots",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 1027
+              "line": 1071
             }
           ],
           "guarantees": [
@@ -5885,7 +5885,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -5935,7 +5935,7 @@
               "ref": {
                 "name": "decodeCSpaceCopyArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 453
+                "line": 472
               },
               "result": "pass"
             },
@@ -5988,17 +5988,17 @@
             {
               "name": "decodeCSpaceCopyArgs",
               "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-              "line": 453
+              "line": 472
             },
             {
               "name": "resolveCNodeOpSlots",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 1027
+              "line": 1071
             },
             {
               "name": "cspaceCopy",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 2456
+              "line": 2500
             }
           ],
           "guarantees": [
@@ -6072,7 +6072,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -6122,7 +6122,7 @@
               "ref": {
                 "name": "decodeCSpaceMintArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 467
+                "line": 486
               },
               "result": "pass"
             },
@@ -6175,7 +6175,7 @@
             {
               "name": "mintDerivedCap",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 1552
+              "line": 1596
             }
           ],
           "guarantees": [
@@ -6221,7 +6221,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -6271,7 +6271,7 @@
               "ref": {
                 "name": "decodeCSpaceDeleteArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 510
+                "line": 529
               },
               "result": "pass"
             },
@@ -6337,7 +6337,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -6387,7 +6387,7 @@
               "ref": {
                 "name": "decodeCSpaceDeleteArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 510
+                "line": 529
               },
               "result": "pass"
             },
@@ -6545,22 +6545,22 @@
             {
               "name": "untypedRetypeObject",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 1651
+              "line": 1728
             },
             {
               "name": "retypeFreeIndex",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 480
+              "line": 521
             },
             {
               "name": "retypeFreeIndex",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 480
+              "line": 521
             },
             {
               "name": "windowObjId",
               "module": "SeLe4n.Model.ObjIdPool",
-              "line": 789
+              "line": 991
             }
           ],
           "kind": "syscall",
@@ -6620,7 +6620,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -6660,7 +6660,7 @@
               "ref": {
                 "name": "decodeUntypedRetypeArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 523
+                "line": 542
               },
               "result": "pass"
             },
@@ -6670,7 +6670,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4153
+                "line": 4219
               },
               "result": "pass"
             }
@@ -6721,12 +6721,12 @@
             {
               "name": "alignedCarveIndex",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 149
+              "line": 152
             },
             {
               "name": "retypeFreeIndex",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 480
+              "line": 521
             }
           ],
           "kind": "syscall",
@@ -6786,7 +6786,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -6826,7 +6826,7 @@
               "ref": {
                 "name": "decodeUntypedRetypeArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 523
+                "line": 542
               },
               "result": "pass"
             },
@@ -6836,7 +6836,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4153
+                "line": 4219
               },
               "result": "pass"
             }
@@ -6887,7 +6887,7 @@
             {
               "name": "retypeFreeIndex",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 480
+              "line": 521
             }
           ],
           "kind": "syscall",
@@ -6947,7 +6947,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -6987,7 +6987,7 @@
               "ref": {
                 "name": "decodeUntypedRetypeArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 523
+                "line": 542
               },
               "result": "pass"
             },
@@ -6997,7 +6997,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4153
+                "line": 4219
               },
               "result": "fail",
               "error": "untypedRegionExhausted"
@@ -7056,7 +7056,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -7106,7 +7106,7 @@
               "ref": {
                 "name": "decodeCSpaceDeleteArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 510
+                "line": 529
               },
               "result": "pass"
             },
@@ -7145,12 +7145,12 @@
             {
               "name": "retypeFreeIndex",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 480
+              "line": 521
             },
             {
               "name": "retypeResetAdmitted",
               "module": "SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped",
-              "line": 500
+              "line": 541
             }
           ],
           "kind": "syscall",
@@ -7210,7 +7210,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -7250,7 +7250,7 @@
               "ref": {
                 "name": "decodeUntypedRetypeArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 523
+                "line": 542
               },
               "result": "pass"
             },
@@ -7260,7 +7260,7 @@
               "ref": {
                 "name": "untypedRetypeFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4153
+                "line": 4219
               },
               "result": "pass"
             }
@@ -7442,12 +7442,12 @@
             {
               "name": "frameMappingAdmissible",
               "module": "SeLe4n.Kernel.API",
-              "line": 4814
+              "line": 4877
             },
             {
               "name": "PagePermissions.ofNat?",
               "module": "SeLe4n.Model.Object.Structures",
-              "line": 3838
+              "line": 3870
             }
           ],
           "kind": "syscall",
@@ -7492,7 +7492,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -7532,7 +7532,7 @@
               "ref": {
                 "name": "decodePageMapArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 552
+                "line": 571
               },
               "result": "pass"
             },
@@ -7542,7 +7542,7 @@
               "ref": {
                 "name": "vspaceMapOrRemapFromFrameCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 5356
+                "line": 5419
               },
               "result": "pass"
             }
@@ -7578,7 +7578,7 @@
             {
               "name": "frameMappingAdmissible",
               "module": "SeLe4n.Kernel.API",
-              "line": 4814
+              "line": 4877
             }
           ],
           "kind": "syscall",
@@ -7623,7 +7623,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -7663,7 +7663,7 @@
               "ref": {
                 "name": "decodePageMapArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 552
+                "line": 571
               },
               "result": "pass"
             },
@@ -7673,7 +7673,7 @@
               "ref": {
                 "name": "vspaceMapOrRemapFromFrameCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 5356
+                "line": 5419
               },
               "result": "pass"
             }
@@ -7709,12 +7709,12 @@
             {
               "name": "decodePageMapArgs",
               "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-              "line": 552
+              "line": 571
             },
             {
               "name": "PagePermissions.ofNat?",
               "module": "SeLe4n.Model.Object.Structures",
-              "line": 3838
+              "line": 3870
             }
           ],
           "kind": "syscall",
@@ -7759,7 +7759,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -7799,7 +7799,7 @@
               "ref": {
                 "name": "decodePageMapArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 552
+                "line": 571
               },
               "result": "fail",
               "error": "policyDenied"
@@ -7810,7 +7810,7 @@
               "ref": {
                 "name": "vspaceMapOrRemapFromFrameCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 5356
+                "line": 5419
               },
               "result": "skip"
             }
@@ -7842,7 +7842,7 @@
             {
               "name": "cspaceClearFrameMapping",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 3553
+              "line": 3597
             }
           ],
           "kind": "syscall",
@@ -7868,7 +7868,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8189,7 +8189,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8239,7 +8239,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "fail",
               "error": "flowDenied"
@@ -8302,7 +8302,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8322,7 +8322,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1852
+                "line": 1907
               },
               "result": "pass"
             }
@@ -8369,7 +8369,7 @@
             {
               "name": "endpointFlowGate",
               "module": "SeLe4n.Kernel.InformationFlow.Policy",
-              "line": 2317
+              "line": 2366
             }
           ],
           "kind": "syscall",
@@ -8402,7 +8402,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8452,7 +8452,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "fail",
               "error": "flowDenied"
@@ -8523,7 +8523,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8661,7 +8661,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8681,7 +8681,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1852
+                "line": 1907
               },
               "result": "pass"
             }
@@ -8758,7 +8758,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -8996,7 +8996,7 @@
             {
               "name": "setThreadCpuAffinityWithMigration",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3328
+              "line": 3387
             }
           ],
           "kind": "syscall",
@@ -9029,7 +9029,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -9079,7 +9079,7 @@
               "ref": {
                 "name": "decodeSetAffinityArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 1567
+                "line": 1586
               },
               "result": "pass"
             },
@@ -9089,7 +9089,7 @@
               "ref": {
                 "name": "setThreadCpuAffinityOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 3399
+                "line": 3458
               },
               "result": "pass"
             }
@@ -9133,17 +9133,17 @@
             {
               "name": "setThreadCpuAffinityWithMigration",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3328
+              "line": 3387
             },
             {
               "name": "vacateForAffinityChange",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3241
+              "line": 3300
             },
             {
               "name": "requeueVacatedOnNewHome",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 3252
+              "line": 3311
             }
           ],
           "kind": "syscall",
@@ -9176,7 +9176,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -9226,7 +9226,7 @@
               "ref": {
                 "name": "decodeSetAffinityArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 1567
+                "line": 1586
               },
               "result": "pass"
             },
@@ -9236,7 +9236,7 @@
               "ref": {
                 "name": "setThreadCpuAffinityOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 3399
+                "line": 3458
               },
               "result": "pass"
             }
@@ -9296,7 +9296,7 @@
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -9531,7 +9531,7 @@
             {
               "name": "irqControlGet",
               "module": "SeLe4n.Kernel.Capability.IrqControl",
-              "line": 97
+              "line": 146
             },
             {
               "name": "resolveIssuingSlotsAt",
@@ -9582,7 +9582,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -9632,7 +9632,7 @@
               "ref": {
                 "name": "decodeIrqControlGetArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 1217
+                "line": 1236
               },
               "result": "pass"
             },
@@ -9642,7 +9642,7 @@
               "ref": {
                 "name": "irqControlGetFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4193
+                "line": 4259
               },
               "result": "pass"
             }
@@ -9689,12 +9689,12 @@
             {
               "name": "irqHandlerSetNotification",
               "module": "SeLe4n.Kernel.Capability.IrqControl",
-              "line": 317
+              "line": 366
             },
             {
               "name": "irqNotificationCapAdmitted",
               "module": "SeLe4n.Kernel.Capability.IrqControl",
-              "line": 191
+              "line": 240
             }
           ],
           "kind": "syscall",
@@ -9724,7 +9724,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -9774,7 +9774,7 @@
               "ref": {
                 "name": "irqHandlerSetNotificationFromCap",
                 "module": "SeLe4n.Kernel.API",
-                "line": 4216
+                "line": 4282
               },
               "result": "pass"
             }
@@ -9848,7 +9848,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -9951,7 +9951,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -10063,12 +10063,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -10191,12 +10191,12 @@
             {
               "name": "handleRescheduleOnCoreState",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2344
+              "line": 2353
             },
             {
               "name": "candidateOutranksCurrentOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2176
+              "line": 2185
             },
             {
               "name": "preemptCurrentOnCore",
@@ -10274,7 +10274,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -10356,7 +10356,7 @@
             {
               "name": "irqControlGetFromCap",
               "module": "SeLe4n.Kernel.API",
-              "line": 4193
+              "line": 4259
             }
           ],
           "kind": "syscall",
@@ -10402,7 +10402,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -10452,7 +10452,7 @@
               "ref": {
                 "name": "decodeIrqControlGetArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 1217
+                "line": 1236
               },
               "result": "pass"
             },
@@ -10521,7 +10521,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -10836,7 +10836,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -10886,7 +10886,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -10959,17 +10959,17 @@
             {
               "name": "dispatchYield",
               "module": "SeLe4n.Kernel.API",
-              "line": 8221
+              "line": 8302
             },
             {
               "name": "sliceExpireOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 1213
+              "line": 1268
             },
             {
               "name": "scheduleEffectiveOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-              "line": 570
+              "line": 572
             }
           ],
           "kind": "syscall",
@@ -10994,7 +10994,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -11014,7 +11014,7 @@
               "ref": {
                 "name": "yieldOnCore",
                 "module": "SeLe4n.Kernel.Scheduler.Operations.Core",
-                "line": 1852
+                "line": 1907
               },
               "result": "pass"
             }
@@ -11083,7 +11083,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -11133,7 +11133,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -11197,12 +11197,12 @@
             {
               "name": "scheduleLocalSuccessorFromCode",
               "module": "SeLe4n.Kernel.SyscallDispatchStep",
-              "line": 240
+              "line": 230
             },
             {
               "name": "handleRescheduleSgiOnCore",
               "module": "SeLe4n.Kernel.Scheduler.Operations.Selection",
-              "line": 2301
+              "line": 2310
             },
             {
               "name": "chooseThreadEffectiveOnCore",
@@ -11252,7 +11252,7 @@
             {
               "name": "ipcTransferSingleCap",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 3711
+              "line": 3755
             },
             {
               "name": "capUnwrapsAt",
@@ -11293,7 +11293,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -11343,7 +11343,7 @@
               "ref": {
                 "name": "endpointFlowGate",
                 "module": "SeLe4n.Kernel.InformationFlow.Policy",
-                "line": 2317
+                "line": 2366
               },
               "result": "pass"
             },
@@ -11431,7 +11431,7 @@
             {
               "name": "ipcTransferSingleCap_ok_cases",
               "module": "SeLe4n.Kernel.Capability.Operations",
-              "line": 3729
+              "line": 3773
             }
           ],
           "kind": "syscall",
@@ -11464,7 +11464,7 @@
               "ref": {
                 "name": "syscallEntryChecked",
                 "module": "SeLe4n.Kernel.API",
-                "line": 10219
+                "line": 10300
               },
               "result": "pass"
             },
@@ -11514,7 +11514,7 @@
               "ref": {
                 "name": "decodeCSpaceDeleteArgs",
                 "module": "SeLe4n.Kernel.Architecture.SyscallArgDecode",
-                "line": 510
+                "line": 529
               },
               "result": "pass"
             },
@@ -11551,7 +11551,7 @@
       ]
     }
   ],
-  "sourceRef": "3103848718e1ed48c6a5ddfc10a16e94a351f201",
-  "kernelCommit": "3103848",
-  "kernelVersion": "0.37.201"
+  "sourceRef": "e3952898be22a2f8203c11295c405d49c95894aa",
+  "kernelCommit": "e395289",
+  "kernelVersion": "0.37.217"
 }
