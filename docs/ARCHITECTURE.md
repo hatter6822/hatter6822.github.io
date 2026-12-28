@@ -2403,3 +2403,20 @@ accessors, and the Lean runtime crate's `push`/`apply`/`mk` matched unrelated
 kernel definitions. Theorems no longer take part, a type pairs only with a
 type and a value with a value, and `sele4n-lean-runtime` contributes nothing
 (see `CODEBASE_MAP.md`, *Matching*). The figure is now 216.
+
+## Private call targets and the slimmed kernel image (0.39.2)
+
+seLe4n's `docs/codebase_map.json` moved to schema 2.1.0, which writes a call
+to a private declaration as Lean names it, `_private.<Module>.0.<full name>`.
+`placeTarget` looked every target up by plain full name, so each of those
+edges placed nowhere and was dropped without a word: 11,477 of 323,137 call
+edges at seLe4n e395289, and the sync still passed. `parsePrivateName()` now
+splits the name and places the target on exactly that module's private
+declaration; a name it cannot place is still dropped, as before, rather than
+guessed onto a public declaration of the same full name.
+
+The data is regenerated at seLe4n 0.37.217 (e395289), the merge of the
+kernel's image-slimming change, through the sync workflow with the image
+report from push run 52192718227. The image is 3.87 MiB (was 4.21), compiled
+Lean 10,874 lines over 1,446 declarations (was 11,708 over 1,560), and the
+kernel's code 50,090 lines in all (was 50,892).

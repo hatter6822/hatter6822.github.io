@@ -353,12 +353,36 @@ export function declarationIndexFromModules(modules) {
 }
 
 /**
+ * Lean's name for a private declaration, `_private.<Module>.0.<full name>`,
+ * split into the declaring module and the full name the artifact lists the
+ * declaration under; null for any other name.
+ */
+export function parsePrivateName(name) {
+  const text = String(name ?? '');
+  if (!text.startsWith('_private.')) return null;
+  const rest = text.slice('_private.'.length);
+  const cut = rest.indexOf('.0.');
+  if (cut <= 0) return null;
+  const module = rest.slice(0, cut);
+  const fullName = rest.slice(cut + 3);
+  return fullName ? { module, fullName } : null;
+}
+
+/**
  * The declaration a `called` full name refers to from `callerModule`: the
  * caller's own declaration first (a private one is visible only there), then
  * the one public declarer. A name outside the production inventory — the
  * testing framework, `sorryAx` — places nowhere.
  */
 function placeTarget(index, fullName, callerModule) {
+  const privateTarget = parsePrivateName(fullName);
+  if (privateTarget) {
+    /* Schema 2.1 writes a private target as Lean names it,
+       `_private.<Module>.0.<full name>`, so the declaring module is stated
+       rather than inferred: exactly that module's private declaration. */
+    const declared = index.byFullName.get(privateTarget.fullName) || [];
+    return declared.find((candidate) => candidate.module === privateTarget.module && candidate.private) || null;
+  }
   const candidates = index.byFullName.get(fullName);
   if (!candidates) return null;
   const own = candidates.find((candidate) => candidate.module === callerModule);

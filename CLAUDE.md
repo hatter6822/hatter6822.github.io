@@ -14,7 +14,7 @@ This repository is the static website for **seLe4n**, a formally verified microk
 
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.39.1`
+**Website version:** `0.39.2`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands
@@ -989,8 +989,11 @@ specification; this section is the set of rules a change must not break.
 - **Call targets are resolved upstream, never guessed here.** The artifact
   (schema 2.x, `CANONICAL_SCHEMA_MAJOR`; a 1.x artifact is refused) records
   each target by full name, resolved the way Lean resolves names, and marks
-  `private` declarations — 13 private full names repeat across modules, and a
-  private target is the caller's own. The sync places each target on a listed
+  `private` declarations — 13 private full names repeat across modules. Since
+  schema 2.1 a private target is written as Lean names it,
+  `_private.<Module>.0.<full name>`, and `parsePrivateName()` places it on
+  exactly that module's private declaration; looked up as a plain full name it
+  placed nowhere and was silently dropped. The sync places each target on a listed
   declaration and writes it bare when the name alone places it (the caller's
   own module, or the one module that lists it), else `Module#name`;
   `callTargetRef()` reads it back and `validateCrossFile` fails on a target

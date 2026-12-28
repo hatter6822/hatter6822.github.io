@@ -2,7 +2,7 @@
 
 This repository uses lightweight Node-based checks.
 
-> Documentation baseline: website release **0.39.1**.
+> Documentation baseline: website release **0.39.2**.
 
 ## Automated checks
 
