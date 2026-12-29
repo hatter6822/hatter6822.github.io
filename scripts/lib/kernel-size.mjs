@@ -218,54 +218,6 @@ export function assemblyCodeLines(text) {
   return lines;
 }
 
-/* Runs whose checkout is the commit they name. A `pull_request` run builds
-   the merge of its head into the base (`refs/pull/N/merge`), so its image is
-   not the image of `head_sha` and is never taken. */
-const IMAGE_RUN_EVENTS = new Set(['push', 'workflow_dispatch']);
-
-/* The CI job that builds the image, checks it (`check_kernel_image.py`),
-   writes its report and boots it. */
-export const KERNEL_IMAGE_JOB = 'Lean aarch64 Archive';
-
-/**
- * The CI runs that may carry the image of `commitSha`, newest first:
- * completed, at exactly that commit, from an event that checks that commit
- * out. The run's own conclusion is not the question — a hygiene lane can fail
- * on a commit whose image is sound — so the image job is asked separately
- * (`imageJobSucceeded`).
- */
-export function imageRunCandidates(runs, commitSha) {
-  return (Array.isArray(runs) ? runs : [])
-    .filter((run) => run && run.head_sha === commitSha && run.status === 'completed'
-      && IMAGE_RUN_EVENTS.has(run.event) && Number.isInteger(run.id))
-    .sort((a, b) => b.id - a.id);
-}
-
-/**
- * Did the run's image job pass? Its artifact is uploaded even when the job
- * fails (`if: always()`), so an artifact alone is no evidence: the image was
- * checked, measured and booted only if the job that built it succeeded.
- */
-export function imageJobSucceeded(jobs) {
-  const matching = (Array.isArray(jobs) ? jobs : []).filter((job) => job && job.name === KERNEL_IMAGE_JOB);
-  return matching.length === 1 && matching[0].status === 'completed' && matching[0].conclusion === 'success';
-}
-
-/**
- * The one entry of an artifact's listing (`unzip -Z1`) that is the report,
- * by its file name. Refused unless exactly one matches and its path is plain
- * (it becomes an `unzip` argument, where `[`, `*` and `?` are patterns).
- */
-export function reportEntry(listing, name) {
-  const matches = String(listing ?? '').split('\n').map((line) => line.trim())
-    .filter((entry) => entry === name || entry.endsWith(`/${name}`));
-  if (matches.length !== 1) return { issue: `the artifact holds ${matches.length} file(s) named ${name}, not one` };
-  if (!/^[A-Za-z0-9_.][A-Za-z0-9_./-]*$/.test(matches[0]) || matches[0].split('/').includes('..')) {
-    return { issue: `the artifact names its report ${JSON.stringify(matches[0])}, which is not a plain path` };
-  }
-  return { entry: matches[0] };
-}
-
 /** Bytes in MiB to two decimals: the figure the page prints beside the unit. */
 export function mebibytes(bytes) {
   return Math.round((bytes / 1048576) * 100) / 100;

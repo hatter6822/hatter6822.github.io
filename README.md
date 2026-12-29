@@ -4,7 +4,7 @@ Static site for **seLe4n**, including a marketing homepage and an interactive ar
 
 ## Current website release
 
-- Website version: `0.39.2`
+- Website version: `0.39.3`
 - Lean toolchain target: `4.28.0`
 
 ## Repository layout
@@ -34,7 +34,7 @@ one revision produces all four bundled snapshots.
 
 ```
 git clone --depth 1 seLe4n@main
-  └─ docs/codebase_map.json  ─┬─→ data/site-data.json          (landing page)
+  └─ codebase map            ─┬─→ data/site-data.json          (landing page)
      Lean sources            ─┤   data/map-data.json           (code map)
      rust/ workspace         ─┘     ├─ #rust: crate inventory
                                     └─ data/map-callgraph.json (declaration view)
@@ -43,9 +43,17 @@ git clone --depth 1 seLe4n@main
                                    grounded in this checkout either way)
 ```
 
+The codebase map is the kernel CI's `codebase-map` artifact from a push or
+dispatch run at exactly the checkout's commit whose Tier 0 job passed (commits
+that still carry `docs/codebase_map.json` in their tree are read from the tree
+instead). It must name that commit and its `source_digest` must match the Lean
+sources the sync digests itself, or the sync fails; the site never runs the
+kernel's generator. Unpinned, when `main`'s head has no readable map yet, the
+sync walks back at most 20 commits to the newest one that does and warns.
+
 Every published statistic is projected from the canonical
-`docs/codebase_map.json` — the artifact from which seLe4n's own README table is
-generated — and the sync fails rather than publishing a partial projection when
+codebase map (`docs/codebase_map.json` in the kernel) — the artifact from which
+seLe4n's own README table is generated — and the sync fails rather than publishing a partial projection when
 an expected key is missing. The published scope is production Lean: the
 artifact's production set (everything outside `tests/`) minus the in-tree
 testing framework under `SeLe4n/Testing/`, whose eight modules are framework
@@ -108,6 +116,7 @@ node scripts/lib/map-runtime.test.mjs
 node scripts/lib/map-toolbar.test.mjs
 node scripts/lib/trace-analysis.test.mjs
 node scripts/lib/kernel-size.test.mjs
+node scripts/lib/kernel-ci.test.mjs
 node scripts/lib/run-runtime.test.mjs
 node scripts/lib/csp-html.test.mjs
 node scripts/lib/static-values.test.mjs

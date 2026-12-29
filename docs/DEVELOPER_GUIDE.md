@@ -314,17 +314,23 @@ produces all three bundled snapshots:
 
 ```
 git clone --depth 1 seLe4n@main
-  └─ docs/codebase_map.json  ─┬─→ data/site-data.json          (landing page)
+  └─ codebase map            ─┬─→ data/site-data.json          (landing page)
      Lean sources            ─┤   data/map-data.json           (code map)
      docs/execution-traces.json ─→ data/execution-traces.json  (simulator)
 ```
 
-**Verification first.** The artifact is generated at one commit and committed at
-another, so the tree it ships in can contain Lean sources it never saw.
-`source_sync.source_digest` — a sha256 over the artifact's declared source scope
-— is recomputed over the checkout before anything is written. If it does not
-match, the sync fetches the commit the artifact names and re-verifies there; if
-that also fails, it aborts rather than blending two revisions. Reproducing the
+**Where the map comes from.** The kernel CI's `codebase-map` artifact from a
+completed push or dispatch run at exactly the checkout's commit whose Tier 0
+job passed, read through `fetchCiArtifactEntry()` (the image report's path,
+shared; the choices are in `scripts/lib/kernel-ci.mjs`). A commit that still
+carries `docs/codebase_map.json` in its tree is read from the tree instead.
+Unpinned, when `main`'s head has no readable map yet, the sync walks back at
+most 20 first-parent commits to the newest that has one and warns.
+
+**Verification first.** `source_sync.source_digest` — a sha256 over the
+artifact's declared source scope — is recomputed over the checkout before
+anything is written, and an artifact map must also name the checkout's commit.
+A mismatch fails the sync; there is no recovery to another revision. Reproducing the
 digest requires ordering paths the way Python's `PurePath` does, component by
 component: a flat string compare puts `SeLe4n/Kernel.lean` before
 `SeLe4n/Kernel/API.lean` and every digest then mismatches plausibly.
@@ -483,7 +489,8 @@ Node tests for parser and validation correctness:
 - `data-validation.test.mjs`: schema and invariant validation checks, null/non-object root rejection, type enforcement, duplicate module detection, non-string module array entries.
 - `map-runtime.test.mjs`: map runtime compatibility, behavior checks, all four assurance levels (linked/partial/local/none), the default module rule, `moduleSubsystem`, subsystem-grouped lane entries, inventory retention across canonical and tree refreshes, `rust` block pass-through, the production/test `unsafe` summary and detail line, plural fallbacks, tab selection, locale digit grouping — and the 0.31.0 model: the Rust graph (one node per production file, test targets excluded, node addressing per role, parent/child and sibling edges), the boundary index (key normalisation, the four relations, the FFI seam in the bundled snapshot, band symmetry and direction), and the scope (node membership, defaults, URL whitelisting, selection fallback on a narrowing switch).
 - `map-toolbar.test.mjs`: structural assertions for map toolbar placement, accessibility labels, removed controls, `.sr-only` CSS definition, `:empty` interior menu behavior, empty initial container state, CSS containment, cursor interactivity, legend ARIA roles, self-edge guard, clean function signatures, DocumentFragment usage, interior menu item flex layout and hover state, CSS transitions, kind label alignment, `focus-visible` outlines, scrollbar styling, grid overflow prevention, navigable item flex-wrap, href guards, declaration search function exports (`declarationSearchMatch`, `declarationSearchMatches`, `buildDeclarationSearchIndex`, `searchDeclarationsInModule`), `declarationSearchList` state tracking, and edge layer `aria-hidden` accessibility.
-- `kernel-size.test.mjs`: the kernel image report, the compiled-Lean and Rust/assembly line counts and the CI run selection (`kernel-size.mjs`; see `docs/TESTING.md`).
+- `kernel-size.test.mjs`: the kernel image report and the compiled-Lean and Rust/assembly line counts (`kernel-size.mjs`; see `docs/TESTING.md`).
+- `kernel-ci.test.mjs`: which kernel CI run, job, artifact and entry the sync reads the codebase map and the image report from, and the map's provenance check (`kernel-ci.mjs`; see `docs/TESTING.md`).
 - `trace-analysis.test.mjs`: trace schema v5 validation (one broken decision per test), the engine's semantics, and grounding (`trace-anchors.mjs`) (see `docs/TESTING.md`).
 - `run-runtime.test.mjs`: boots the real `assets/js/trace-engine.js`, `assets/js/run-scenes.js` and `assets/js/run.js` in a `vm` DOM shim and exercises the Simulator end-to-end: every scene, the sandbox's perturbations, adoption refusals (see `docs/TESTING.md`).
 - `csp-html.test.mjs`: each page carries exactly the reviewed Content-Security-Policy, directive by directive, ahead of anything it governs; no inline script, handler, `javascript:` link or `style="…"` attribute; `rel="noopener noreferrer"` on every `target="_blank"` link in the pages and the locales.

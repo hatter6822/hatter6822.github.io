@@ -1,6 +1,6 @@
 # Codebase Map: End-to-End Guide
 
-> Documentation baseline: website release **0.39.2**.
+> Documentation baseline: website release **0.39.3**.
 
 ## Purpose
 The map page provides a single operational and proof-aware architecture view of the `seLe4n` codebase. It combines:
@@ -107,7 +107,11 @@ opens by default. Tabs are a `role="tablist"` with Arrow/Home/End roving focus.
 ## Where the bundled snapshot comes from
 
 `data/map-data.json` is built by `scripts/sync-upstream.mjs`, the site's single
-data pipeline, from one verified checkout of seLe4n. It graphs exactly the
+data pipeline, from one verified checkout of seLe4n and the codebase map the
+kernel CI published for exactly that commit (artifact `codebase-map` from the
+Tier 0 job; commits that still carry `docs/codebase_map.json` are read from
+their tree). The map must name the checkout's commit and its `source_digest`
+must cover the checkout's Lean sources, or the sync fails. It graphs exactly the
 production corpus the landing page counts — the canonical
 `docs/codebase_map.json` production module list minus the in-tree testing
 framework under `SeLe4n/Testing/` (see `docs/ARCHITECTURE.md` §"Scope: the
