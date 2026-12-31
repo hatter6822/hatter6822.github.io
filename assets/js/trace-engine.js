@@ -966,6 +966,16 @@
      policy is the context's), and the audit pair reads the monitor clearance. */
   var CONTEXT_ARMS_UNGATED = ["declassify", "declassifySignal", "auditRead", "auditDrain"];
   function flowGated(syscallId) { return FLOW_GATED.indexOf(syscallId) !== -1; }
+  /* How many one-way flows a gated arm asks the policy, each one `flowCheck`
+     (`flowChecksAsked`). Every gate asks one, except the register copy's,
+     which asks three (`tcbCopyRegistersLabelAdmits`: caller → source,
+     caller → destination, source → destination) and admits only when all
+     three hold; it stops at the first that fails, as `&&` does. */
+  var FLOW_CHECKS = { tcbCopyRegisters: 3 };
+  function flowChecksAsked(syscallId) {
+    if (!flowGated(syscallId)) return 0;
+    return hasOwn(FLOW_CHECKS, syscallId) ? FLOW_CHECKS[syscallId] : 1;
+  }
   function truncationMinimum(syscallId) { return hasOwn(TRUNCATION_MIN, syscallId) ? TRUNCATION_MIN[syscallId] : 0; }
   function readsOverflow(syscallId) { return READS_OVERFLOW.indexOf(syscallId) !== -1; }
 
@@ -1710,6 +1720,8 @@
     SYSCALL_OBJECT_KIND: SYSCALL_OBJECT_KIND,
     SYSCALL_TARGET_KIND: SYSCALL_TARGET_KIND,
     FLOW_GATED: FLOW_GATED,
+    FLOW_CHECKS: FLOW_CHECKS,
+    flowChecksAsked: flowChecksAsked,
     CONTEXT_ARMS_UNGATED: CONTEXT_ARMS_UNGATED,
     TRUNCATION_MIN: TRUNCATION_MIN,
     READS_OVERFLOW: READS_OVERFLOW,

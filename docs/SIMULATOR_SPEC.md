@@ -513,7 +513,10 @@ The rest of WS-SX through `be56795` (0.37.113) moved it again (schema v5):
   `objectLabelGate` is the one arm Consumed, YieldTo and GetAddress share: it picks
   `objectReadLabelGate` for GetAddress and `objectReadWriteLabelGate` for the other two.
   The engine's `TWO_WAY_GATED` adds the register read, Consumed and YieldTo; a
-  `tcbCopyRegisters` step's `flow` stage records three one-way `flowCheck`s.
+  `tcbCopyRegisters` step's `flow` stage records three one-way `flowCheck`s
+  (`flowChecksAsked`); a refused copy records them up to the denied one, which is
+  the last, and the stage passes only when every recorded check allowed
+  (`flowCheckCountIssues` in `trace-analysis.mjs`).
 - **ASID pools.** `asidControlMakePool` (label 53, on an ASID-control capability) and
   `asidPoolAssign` (label 54, on an ASID-pool capability) are new operations with new
   capability kinds; no scenario runs them yet.

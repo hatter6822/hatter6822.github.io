@@ -713,11 +713,9 @@ export function validateTraceDataObject(data) {
       if (step.kind === 'syscall' && isObject(step.syscall)) checkSyscallGates(step, state, stp, errors);
       else checkEntryStep(step, state, stp, errors);
       const ops = isObject(step.delta) && Array.isArray(step.delta.ops) ? step.delta.ops : [];
-      let flowSeen = null;
       for (const op of ops) {
         try {
           checkOpAgainstState(op, state, stp, errors, step);
-          if (op && op.op === 'flowCheck') flowSeen = op;
           engine.applyOp(state, op);
         } catch (e) {
           errors.push(`${stp}: ${e.message}`);
@@ -736,12 +734,7 @@ export function validateTraceDataObject(data) {
         // so only a step that committed must show the gate it passed.
         const committed = isObject(step.outcome) && step.outcome.status === 'ok';
         if (gated ? (committed && !flow) : !!flow) errors.push(`${stp}.path ${gated ? 'must have' : 'must not have'} a flow stage: the ${step.syscall.id} arm ${gated ? 'gates the flow before its operation' : 'runs no flow gate'}`);
-        // One gate, one check. The one exception the kernel has is a signal
-        // that will hand its badge to a *bound* thread blocked on a receive
-        // (`boundDeliveryTarget?`), which this engine does not model; a plain
-        // waiter was gated when it waited, and is not gated again.
-        const allowedChecks = gated ? 1 : step.syscall.id === 'declassify' ? 1 : 0;
-        if (flowChecks.length > allowedChecks) errors.push(`${stp}: the ${step.syscall.id} arm asks the policy ${allowedChecks} time(s), the step records ${flowChecks.length} flow checks`);
+        errors.push(...flowCheckCountIssues(step, flowChecks, stp));
         if (step.syscall.id === 'declassify' && isObject(step.outcome) && step.outcome.status === 'ok' && (flowChecks.length !== 1 || flowChecks[0].allowed)) {
           errors.push(`${stp}: a declassification proceeds only where the lattice denies the flow (declassificationDecision); the step must record that denied check`);
         }
@@ -750,8 +743,11 @@ export function validateTraceDataObject(data) {
       }
       if (flow && flow.result !== 'skip') {
         const denied = isObject(step.syscall) ? engine.flowDeniedError(step.syscall.id) : 'flowDenied';
-        if (!flowSeen) errors.push(`${stp}: the path has a flow stage but the step records no flowCheck`);
-        else if ((flow.result === 'pass') !== !!flowSeen.allowed) errors.push(`${stp}: the flow stage says ${flow.result} but the flow check says ${flowSeen.allowed ? 'allowed' : 'denied'}`);
+        // The stage passes when every flow its gate asked held; a gate that
+        // asks several stops at the first that fails.
+        const admitted = flowChecks.every((op) => !!op.allowed);
+        if (!flowChecks.length) errors.push(`${stp}: the path has a flow stage but the step records no flowCheck`);
+        else if ((flow.result === 'pass') !== admitted) errors.push(`${stp}: the flow stage says ${flow.result} but the flow check${flowChecks.length > 1 ? 's say' : ' says'} ${admitted ? 'allowed' : 'denied'}`);
         if (flow.result === 'fail' && step.outcome && step.outcome.error !== denied) errors.push(`${stp}: a denied flow on ${isObject(step.syscall) ? step.syscall.id : 'this step'} is refused with ${denied}, not ${step.outcome.error}`);
       }
       for (const v of engine.checkState(state)) {
@@ -784,6 +780,37 @@ export function validateTraceDataObject(data) {
  * `operation` stage of a successful syscall step, and the `sourceRefs` of a
  * timer tick, a reschedule or an interrupt.
  */
+/**
+ * What a syscall step's flow checks must number, against the arm that asked
+ * them (`engine.flowChecksAsked`): one per one-way flow its gate asks. A gate
+ * that asks several (the register copy asks three) stops at the first that
+ * fails, so a committed step records them all and a refused one records them
+ * up to the denied one, which is the last. An ungated arm asks none, apart
+ * from a declassification, which records the denied flow it depends on. The
+ * kernel's one other exception, a signal that hands its badge to a *bound*
+ * thread blocked on a receive (`boundDeliveryTarget?`), is not modelled here;
+ * a plain waiter was gated when it waited, and is not gated again.
+ */
+export function flowCheckCountIssues(step, flowChecks, stp = 'step') {
+  const issues = [];
+  const id = step.syscall.id;
+  const asked = engine.flowGated(id) ? engine.flowChecksAsked(id) : id === 'declassify' ? 1 : 0;
+  if (flowChecks.length > asked) {
+    issues.push(`${stp}: the ${id} arm asks the policy ${asked} time(s), the step records ${flowChecks.length} flow checks`);
+    return issues;
+  }
+  if (asked > 1 && flowChecks.length) {
+    const firstDenied = flowChecks.findIndex((op) => !op.allowed);
+    const committed = isObject(step.outcome) && step.outcome.status === 'ok';
+    if (firstDenied !== -1 && firstDenied !== flowChecks.length - 1) {
+      issues.push(`${stp}: the ${id} gate stops at the first flow that fails; the step records checks after a denied one`);
+    } else if (firstDenied === -1 && flowChecks.length !== asked && (committed || stageOf(step, 'flow')?.result === 'pass')) {
+      issues.push(`${stp}: the ${id} gate admits only when all ${asked} of its flows hold; the step records ${flowChecks.length}`);
+    }
+  }
+  return issues;
+}
+
 export function transitionRoots(data) {
   const roots = new Map();
   const add = (key, ref) => {

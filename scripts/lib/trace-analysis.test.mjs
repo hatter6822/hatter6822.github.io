@@ -19,7 +19,8 @@ import {
   engine,
   checkProofCoverage,
   transitionRoots,
-  SCENES
+  SCENES,
+  flowCheckCountIssues
 } from './trace-analysis.mjs';
 import {
   anchorTraceRefs,
@@ -1273,4 +1274,28 @@ test('retypeRequest decodes MR0 and MR1 as decodeUntypedRetypeArgs does, and a c
   first.args[0].value = 5;
   first.args[1].value = 12;
   hasError(wrongKind, 'the step carves a frame of 4096');
+});
+
+test('the register copy asks three one-way flows and stops at the first that fails; every other gate asks one', () => {
+  assert.equal(engine.flowChecksAsked('tcbCopyRegisters'), 3);
+  assert.equal(engine.flowChecksAsked('tcbReadRegisters'), 1);
+  assert.equal(engine.flowChecksAsked('send'), 1);
+  assert.equal(engine.flowChecksAsked('cspaceDelete'), 0, 'an ungated arm asks none');
+
+  const check = (allowed, from, to) => ({ op: 'flowCheck', from, to, allowed });
+  const step = (status, result) => ({
+    syscall: { id: 'tcbCopyRegisters' },
+    outcome: status === 'ok' ? { status: 'ok' } : { status: 'error', error: 'flowDenied' },
+    path: [{ stage: 'flow', result }]
+  });
+  const all = [check(true, 'caller', 'src'), check(true, 'caller', 'dst'), check(true, 'src', 'dst')];
+  assert.deepEqual(flowCheckCountIssues(step('ok', 'pass'), all), [], 'a committed copy records all three flows');
+  assert.deepEqual(flowCheckCountIssues(step('error', 'fail'), [all[0], check(false, 'caller', 'dst')]), [],
+    'a refused copy records the flows up to the denied one');
+  assert.match(flowCheckCountIssues(step('ok', 'pass'), all.slice(0, 2)).join('\n'), /admits only when all 3/);
+  assert.match(flowCheckCountIssues(step('error', 'fail'), [check(false, 'caller', 'src'), all[1]]).join('\n'), /stops at the first flow that fails/);
+  assert.match(flowCheckCountIssues(step('ok', 'pass'), [...all, all[0]]).join('\n'), /asks the policy 3 time\(s\), the step records 4/);
+
+  const send = { syscall: { id: 'send' }, outcome: { status: 'ok' }, path: [{ stage: 'flow', result: 'pass' }] };
+  assert.match(flowCheckCountIssues(send, all.slice(0, 2)).join('\n'), /asks the policy 1 time\(s\), the step records 2/);
 });
