@@ -32,7 +32,7 @@ const LIVE_KEYS = Object.freeze({
   // Counted off the verified Lean sources rather than retyped into prose. Both
   // were hand-maintained until 0.32.0 and both were wrong: the page said 30
   // syscalls against a surface of 35, and 17 `@[extern]` functions against 73.
-  syscalls: 'syscalls',
+  operations: 'operations',
   externs: 'externs',
   // The security card's two specific claims, each read from the kernel rather
   // than restated: the arity of `NonInterferenceStep` (one proof per step),

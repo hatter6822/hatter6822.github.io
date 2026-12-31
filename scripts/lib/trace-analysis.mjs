@@ -17,7 +17,7 @@
  *     CSpace (`resolveCapAddress`), the rights check against the capability it
  *     finds (`syscallLookupCap`), and each recorded flow check against the
  *     labels (`securityFlowsTo`). A step whose path says otherwise fails.
- *     The type gate between them (`syscallTargetAccepted`) and the arm's
+ *     The type gate between them (`operationTargetAccepted`) and the arm's
  *     length check (`truncationMinimum`) are recomputed the same way.
  *   - **The scheduler's choice is recomputed.** Every `dispatch` op must name
  *     the thread `chooseBestInBucketEffective` picks from the state at that
@@ -276,7 +276,7 @@ function validateSyscallShape(step, stp, errors) {
   // A labelled operation is selected by its label; an IPC operation's label
   // is the sender's own data.
   const label = engine.invocationLabel(call.id);
-  if (label !== null && isObject(mi) && mi.label !== label) errors.push(`${stp}.syscall.msgInfo.label must be ${label}, the invocation label that selects ${call.id} (SyscallId.label?)`);
+  if (label !== null && isObject(mi) && mi.label !== label) errors.push(`${stp}.syscall.msgInfo.label must be ${label}, the invocation label that selects ${call.id} (OperationId.label?)`);
   /* seL4-MCS's receive reads its reply capability from x6 (`replyRegister`)
      exactly when it receives with `canReply`; a Wait passes none. */
   const wantsReply = (call.id === 'receive' || call.id === 'replyRecv') && engine.receiveCanReply(trap);
@@ -284,7 +284,7 @@ function validateSyscallShape(step, stp, errors) {
   if (!wantsReply && call.replyCap !== undefined) errors.push(`${stp}.syscall.replyCap: a ${call.id} reads no reply capability from x6`);
   // The yield invokes no capability (`dispatchSyscallChecked` answers it
   // before any lookup); every other syscall runs lookup and type, and rights
-  // where `syscallRequiredRight` names one (seL4 checks none for a retype, a
+  // where `operationRequiredRight` names one (seL4 checks none for a retype, a
   // Page_Map, a Page_Unmap or a scheduling-context bind).
   const stages = (step.path || []).filter(isObject).map((s) => s.stage);
   const want = call.id === 'yield' ? [] : ['lookup', 'type'];
@@ -296,7 +296,7 @@ function validateSyscallShape(step, stp, errors) {
   if (!stages.includes('decode')) errors.push(`${stp}.path must have a decode stage`);
   if (call.ipcBuffer !== undefined) {
     if (!Array.isArray(call.ipcBuffer) || call.ipcBuffer.some((w) => !isObject(w) || !isString(w.name) || !w.name || !isNonNegInt(w.value))) errors.push(`${stp}.syscall.ipcBuffer must list { name, value } message words past x5`);
-    else if (!engine.readsOverflow(call.id)) errors.push(`${stp}.syscall.ipcBuffer: ${call.id} reads no message word past x5 (syscallReadsOverflow)`);
+    else if (!engine.readsOverflow(call.id)) errors.push(`${stp}.syscall.ipcBuffer: ${call.id} reads no message word past x5 (operationReadsOverflow)`);
   }
   if (isObject(mi) && Array.isArray(call.args)) {
     const inline = Math.min(mi.length, REGISTERS.msgRegs.length);
@@ -307,7 +307,7 @@ function validateSyscallShape(step, stp, errors) {
   }
   if (call.extraCaps !== undefined) {
     if (!Array.isArray(call.extraCaps) || call.extraCaps.some((c) => !isNonNegInt(c))) errors.push(`${stp}.syscall.extraCaps must list the capability addresses the caller names`);
-    else if (call.extraCaps.length && (engine.receivesOnCap(call.id) || call.id === 'yield')) errors.push(`${stp}.syscall.extraCaps: ${call.id} looks no extra capability up (syscallExtraCapCount)`);
+    else if (call.extraCaps.length && (engine.receivesOnCap(call.id) || call.id === 'yield')) errors.push(`${stp}.syscall.extraCaps: ${call.id} looks no extra capability up (operationExtraCapCount)`);
   }
   if (isObject(mi) && (Array.isArray(call.extraCaps) ? call.extraCaps.length : 0) !== mi.extraCaps) errors.push(`${stp}.syscall.extraCaps must list msgInfo.extraCaps (${mi.extraCaps}) addresses`);
   if (call.requiredRight !== undefined && RIGHTS.indexOf(call.requiredRight) === -1) errors.push(`${stp}.syscall.requiredRight must be one of ${RIGHTS.join(', ')}`);
@@ -357,7 +357,7 @@ function checkSyscallGates(step, pre, stp, errors) {
   }
   const lookup = stageOf(step, 'lookup');
   if (!lookup || lookup.result === 'skip') return;
-  /* `syscallInvokeTyped`, in seL4's order: resolve x0 (`lookupCapAndSlot`),
+  /* `operationInvokeTyped`, in seL4's order: resolve x0 (`lookupCapAndSlot`),
      look the extra capabilities up (`lookupExtraCaps`), and only then refuse
      an empty slot. A failed walk is `failedLookup`, whichever lookup it was. */
   const walk = engine.resolveCapSlot(pre, step.actor, call.capPtr);
@@ -373,13 +373,13 @@ function checkSyscallGates(step, pre, stp, errors) {
   }
   const r = { slot: walk.slot, cap: walk.cap, levels: walk.levels, extraCaps: extra.caps };
   if (lookup.result === 'fail') { errors.push(`${stp}: x0 = ${call.capPtr} resolves to ${r.slot} and every extra capability resolves, but the lookup stage says fail`); return; }
-  // `syscallTargetAccepted`: the capability's type, before any right.
+  // `operationTargetAccepted`: the capability's type, before any right.
   const type = stageOf(step, 'type');
   if (!type || type.result === 'skip') return;
   const accepted = engine.targetAccepted(call.id, r.cap);
   if (accepted && type.result === 'fail') errors.push(`${stp}: ${r.slot} holds a ${r.cap.kind} capability, which ${call.id} accepts, but the type stage says fail`);
   if (!accepted) {
-    if (type.result !== 'fail') errors.push(`${stp}: ${r.slot} holds a ${r.cap.kind} capability, which ${call.id} does not invoke (syscallTargetAccepted), but the type stage says ${type.result}`);
+    if (type.result !== 'fail') errors.push(`${stp}: ${r.slot} holds a ${r.cap.kind} capability, which ${call.id} does not invoke (operationTargetAccepted), but the type stage says ${type.result}`);
     else if (step.outcome && step.outcome.error !== 'invalidCapability') errors.push(`${stp}: a capability of the wrong type is refused with invalidCapability, not ${step.outcome.error}`);
     return;
   }
@@ -388,10 +388,10 @@ function checkSyscallGates(step, pre, stp, errors) {
   const has = rights ? engine.capHasRight(r.cap, call.requiredRight) : true;
   if (rights && has && rights.result === 'fail') errors.push(`${stp}: the capability in ${r.slot} carries ${call.requiredRight}, but the rights stage says fail`);
   if (rights && !has && rights.result !== 'fail') errors.push(`${stp}: the capability in ${r.slot} lacks ${call.requiredRight}, but the rights stage says ${rights.result}`);
-  // `syscallMissingRightError`: an IPC syscall answers a missing right as an
+  // `operationMissingRightError`: an IPC syscall answers a missing right as an
   // invalid capability, every other syscall as illegal authority.
   const missing = engine.missingRightError(call.id);
-  if (!has && step.outcome && step.outcome.error !== missing) errors.push(`${stp}: ${call.id} without ${call.requiredRight} is refused with ${missing} (syscallMissingRightError), not ${step.outcome.error}`);
+  if (!has && step.outcome && step.outcome.error !== missing) errors.push(`${stp}: ${call.id} without ${call.requiredRight} is refused with ${missing} (operationMissingRightError), not ${step.outcome.error}`);
   if (!has) return;
   // `requireMessageLength`: the arm's decode refuses a short message before
   // it reads a word of it.
@@ -713,11 +713,9 @@ export function validateTraceDataObject(data) {
       if (step.kind === 'syscall' && isObject(step.syscall)) checkSyscallGates(step, state, stp, errors);
       else checkEntryStep(step, state, stp, errors);
       const ops = isObject(step.delta) && Array.isArray(step.delta.ops) ? step.delta.ops : [];
-      let flowSeen = null;
       for (const op of ops) {
         try {
           checkOpAgainstState(op, state, stp, errors, step);
-          if (op && op.op === 'flowCheck') flowSeen = op;
           engine.applyOp(state, op);
         } catch (e) {
           errors.push(`${stp}: ${e.message}`);
@@ -736,12 +734,7 @@ export function validateTraceDataObject(data) {
         // so only a step that committed must show the gate it passed.
         const committed = isObject(step.outcome) && step.outcome.status === 'ok';
         if (gated ? (committed && !flow) : !!flow) errors.push(`${stp}.path ${gated ? 'must have' : 'must not have'} a flow stage: the ${step.syscall.id} arm ${gated ? 'gates the flow before its operation' : 'runs no flow gate'}`);
-        // One gate, one check. The one exception the kernel has is a signal
-        // that will hand its badge to a *bound* thread blocked on a receive
-        // (`boundDeliveryTarget?`), which this engine does not model; a plain
-        // waiter was gated when it waited, and is not gated again.
-        const allowedChecks = gated ? 1 : step.syscall.id === 'declassify' ? 1 : 0;
-        if (flowChecks.length > allowedChecks) errors.push(`${stp}: the ${step.syscall.id} arm asks the policy ${allowedChecks} time(s), the step records ${flowChecks.length} flow checks`);
+        errors.push(...flowCheckCountIssues(step, flowChecks, stp));
         if (step.syscall.id === 'declassify' && isObject(step.outcome) && step.outcome.status === 'ok' && (flowChecks.length !== 1 || flowChecks[0].allowed)) {
           errors.push(`${stp}: a declassification proceeds only where the lattice denies the flow (declassificationDecision); the step must record that denied check`);
         }
@@ -750,8 +743,11 @@ export function validateTraceDataObject(data) {
       }
       if (flow && flow.result !== 'skip') {
         const denied = isObject(step.syscall) ? engine.flowDeniedError(step.syscall.id) : 'flowDenied';
-        if (!flowSeen) errors.push(`${stp}: the path has a flow stage but the step records no flowCheck`);
-        else if ((flow.result === 'pass') !== !!flowSeen.allowed) errors.push(`${stp}: the flow stage says ${flow.result} but the flow check says ${flowSeen.allowed ? 'allowed' : 'denied'}`);
+        // The stage passes when every flow its gate asked held; a gate that
+        // asks several stops at the first that fails.
+        const admitted = flowChecks.every((op) => !!op.allowed);
+        if (!flowChecks.length) errors.push(`${stp}: the path has a flow stage but the step records no flowCheck`);
+        else if ((flow.result === 'pass') !== admitted) errors.push(`${stp}: the flow stage says ${flow.result} but the flow check${flowChecks.length > 1 ? 's say' : ' says'} ${admitted ? 'allowed' : 'denied'}`);
         if (flow.result === 'fail' && step.outcome && step.outcome.error !== denied) errors.push(`${stp}: a denied flow on ${isObject(step.syscall) ? step.syscall.id : 'this step'} is refused with ${denied}, not ${step.outcome.error}`);
       }
       for (const v of engine.checkState(state)) {
@@ -784,6 +780,37 @@ export function validateTraceDataObject(data) {
  * `operation` stage of a successful syscall step, and the `sourceRefs` of a
  * timer tick, a reschedule or an interrupt.
  */
+/**
+ * What a syscall step's flow checks must number, against the arm that asked
+ * them (`engine.flowChecksAsked`): one per one-way flow its gate asks. A gate
+ * that asks several (the register copy asks three) stops at the first that
+ * fails, so a committed step records them all and a refused one records them
+ * up to the denied one, which is the last. An ungated arm asks none, apart
+ * from a declassification, which records the denied flow it depends on. The
+ * kernel's one other exception, a signal that hands its badge to a *bound*
+ * thread blocked on a receive (`boundDeliveryTarget?`), is not modelled here;
+ * a plain waiter was gated when it waited, and is not gated again.
+ */
+export function flowCheckCountIssues(step, flowChecks, stp = 'step') {
+  const issues = [];
+  const id = step.syscall.id;
+  const asked = engine.flowGated(id) ? engine.flowChecksAsked(id) : id === 'declassify' ? 1 : 0;
+  if (flowChecks.length > asked) {
+    issues.push(`${stp}: the ${id} arm asks the policy ${asked} time(s), the step records ${flowChecks.length} flow checks`);
+    return issues;
+  }
+  if (asked > 1 && flowChecks.length) {
+    const firstDenied = flowChecks.findIndex((op) => !op.allowed);
+    const committed = isObject(step.outcome) && step.outcome.status === 'ok';
+    if (firstDenied !== -1 && firstDenied !== flowChecks.length - 1) {
+      issues.push(`${stp}: the ${id} gate stops at the first flow that fails; the step records checks after a denied one`);
+    } else if (firstDenied === -1 && flowChecks.length !== asked && (committed || stageOf(step, 'flow')?.result === 'pass')) {
+      issues.push(`${stp}: the ${id} gate admits only when all ${asked} of its flows hold; the step records ${flowChecks.length}`);
+    }
+  }
+  return issues;
+}
+
 export function transitionRoots(data) {
   const roots = new Map();
   const add = (key, ref) => {

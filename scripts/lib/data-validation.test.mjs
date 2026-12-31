@@ -18,7 +18,7 @@ function siteData(overrides = {}) {
     modules: 23,
     lines: '25,648',
     theorems: 734,
-    syscalls: 31,
+    operations: 31,
     invocationLabels: Array.from({ length: 25 }, (_, i) => i + 1),
     externs: 64,
     niSteps: 29,

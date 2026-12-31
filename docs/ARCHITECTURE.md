@@ -398,7 +398,7 @@ Hood layer, card or figure.
 
 ### Architecture layer expansion (31 files, 1,019 theorems)
 
-- **RegisterDecode** (`RegisterDecode.lean`): 24 roundtrip proofs for register encode/decode (CapPtr, SyscallId, MsgInfo, MessageRegisters).
+- **RegisterDecode** (`RegisterDecode.lean`): 24 roundtrip proofs for register encode/decode (CapPtr, OperationId, MsgInfo, MessageRegisters).
 - **SyscallArgDecode** (`SyscallArgDecode.lean`): 59 determinism proofs for verified syscall argument parsing across all syscall types.
 - **TlbModel** (`TlbModel.lean`): 38 TLB consistency proofs including flush-after-modify theorems.
 - **VSpaceInvariant** (`VSpaceInvariant.lean`): 20 VSpace invariant proofs separated from operations.
@@ -407,7 +407,7 @@ Hood layer, card or figure.
 
 Subsystems have been decomposed into focused sub-modules:
 
-- **IPC**: 52 files, 1,659 theorems — DualQueue/{Core, Transport, WithCaps}, Operations/{CapTransfer, Donation, Endpoint, NotificationBind, SchedulerLemmas, Timeout}, Invariant/{Structural, EndpointPreservation, NotificationPreservation, CallReplyRecv, Defs, PerCore}, and an 18-module CrossCore/ suite for SMP cross-core IPC.
+- **IPC**: 52 files, 1,659 theorems — EndpointQueue/{Core, Transport, WithCaps}, Operations/{CapTransfer, Donation, Endpoint, NotificationBind, SchedulerLemmas}, Invariant/{Structural, EndpointPreservation, NotificationPreservation, CallReplyRecv, Defs, PerCore}, and an 18-module CrossCore/ suite for SMP cross-core IPC.
 - **Capability**: 12 files, 244 theorems — Invariant/{Authority(24), Defs(62), PerCore(12)} and a six-module Preservation/ tree.
 - **InformationFlow**: 14 files — Enforcement/{Soundness, Wrappers}, Invariant/{Composition, Helpers, Operations}.
 - **Scheduler**: 46 files — Operations/{Core, Preservation, Selection} plus deep invariant, liveness, and per-core SMP trees.
@@ -423,15 +423,15 @@ New testing modules: `Testing/InvariantChecks.lean`, `Testing/MainTraceHarness.l
 
 ## Rust syscall wrapper layer
 
-The upstream seLe4n repository includes a `rust/` workspace (its version tracks the kernel's `lakefile.toml` — 0.37.32 at the current snapshot — Rust 2021 edition, GPL-3.0-or-later) providing safe, `no_std` user-space bindings for every kernel operation (46 at 0.37.32: the constructors of `SyscallId`, each selected by the invoked capability's type and invocation label and reached through one of seL4-MCS's eleven syscalls; every one wrapped in `sele4n-sys`; the sync fails if a `SyscallId` constructor has no wrapper — `assertSyscallWrapperCoverage`). The page states the count from `data/site-data.json#syscalls`, never by hand. The website documents these crates in the architecture diagram, feature grid, comparison table, project structure tree, getting started guide, and roadmap.
+The upstream seLe4n repository includes a `rust/` workspace (its version tracks the kernel's `lakefile.toml` — 0.37.32 at the current snapshot — Rust 2021 edition, GPL-3.0-or-later) providing safe, `no_std` user-space bindings for every kernel operation (46 at 0.37.32: the constructors of `OperationId`, each selected by the invoked capability's type and invocation label and reached through one of seL4-MCS's eleven syscalls; every one wrapped in `sele4n-sys`; the sync fails if a `OperationId` constructor has no wrapper — `assertOperationWrapperCoverage`). The page states the count from `data/site-data.json#syscalls`, never by hand. The website documents these crates in the architecture diagram, feature grid, comparison table, project structure tree, getting started guide, and roadmap.
 
-The crate descriptions below were written at 0.2x (30 syscalls, a 55-variant `KernelError`, eight `sele4n-sys` modules) and are kept as history; at 0.36.41 `SyscallId` had 41 variants and `KernelError` 59; at 0.37.19 `SyscallId` has 47 (numbered 0–47: `lifecycleRetype`, ID 8, is retired and its number is not reused), `KernelError` 61 (60 mirroring Lean plus a Rust-only sentinel), and `sele4n-sys` adds `audit.rs`, `declassify.rs` and `irq.rs` plus `sched_context_consumed`/`sched_context_yield_to`, `cspace_revoke`, `mint_reply_cap`, `untyped_retype`/`untyped_reset`, `page_table_map`/`unmap`, `tcb_set_space`, `tcb_set_fault_handler` and the notification bind/unbind wrappers.
+The crate descriptions below were written at 0.2x (30 syscalls, a 55-variant `KernelError`, eight `sele4n-sys` modules) and are kept as history; at 0.36.41 `OperationId` had 41 variants and `KernelError` 59; at 0.37.19 `OperationId` has 47 (numbered 0–47: `lifecycleRetype`, ID 8, is retired and its number is not reused), `KernelError` 61 (60 mirroring Lean plus a Rust-only sentinel), and `sele4n-sys` adds `audit.rs`, `declassify.rs` and `irq.rs` plus `sched_context_consumed`/`sched_context_yield_to`, `cspace_revoke`, `mint_reply_cap`, `untyped_retype`/`untyped_reset`, `page_table_map`/`unmap`, `tcb_set_space`, `tcb_set_fault_handler` and the notification bind/unbind wrappers.
 
 ### Crate architecture
 
 The workspace contains four crates. Three form a layered user-space dependency chain:
 
-1. **`sele4n-types`** — Zero-dependency foundation. 16 `#[repr(transparent)]` newtype identifiers mirroring `SeLe4n/Prelude.lean` (ObjId, ThreadId, CPtr, Slot, ASID, VAddr, PAddr, etc.), a 55-variant `KernelError` enum matching the Lean kernel model, bitmask-based `AccessRights` (Read/Write/Grant/GrantReply/Retype), and a 30-variant `SyscallId` enum with `#[repr(u64)]` discriminants. Enforces `#![deny(unsafe_code)]`.
+1. **`sele4n-types`** — Zero-dependency foundation. 16 `#[repr(transparent)]` newtype identifiers mirroring `SeLe4n/Prelude.lean` (ObjId, ThreadId, CPtr, Slot, ASID, VAddr, PAddr, etc.), a 55-variant `KernelError` enum matching the Lean kernel model, bitmask-based `AccessRights` (Read/Write/Grant/GrantReply/Retype), and a 30-variant `OperationId` enum with `#[repr(u64)]` discriminants. Enforces `#![deny(unsafe_code)]`.
 
 2. **`sele4n-abi`** — ARM64 register ABI layer. `MessageInfo` bitfield encoding/decoding, syscall request/response marshalling via `encode`/`decode` modules, IPC buffer overflow handling for messages exceeding the 4-register inline limit (x2–x5), and `TypeTag`/`PagePerms` enums. Contains exactly **one** `unsafe` operation: the inline `svc #0` instruction in `trap.rs` (the scanner counts two `unsafe fn` and two blocks, one per target `cfg`, around that single operation). Non-AArch64 targets get a mock trap returning `InvalidSyscallNumber` for host-based testing.
 
@@ -447,7 +447,7 @@ The workspace contains four crates. Three form a layered user-space dependency c
 
    Zero `unsafe` code — all unsafe is isolated in `sele4n-abi`.
 
-4. **`sele4n-hal`** — Kernel-side, bare-metal Raspberry Pi 5 (BCM2712, Cortex-A76) hardware abstraction layer, deliberately outside the user-space chain (zero runtime dependencies; only a test-only dev-dependency on `sele4n-types` to cross-check its hand-mirrored `SyscallId`): GIC-400 interrupt controller, ARM Generic Timer, ARMv8 MMU configuration, TLB maintenance and cross-core shootdown, per-CPU state, PSCI-based SMP bring-up, ticket/RW locks, PL011 UART, typed SVC dispatch, and the FFI bridge exporting into the Lean kernel (`ffi.rs`).
+4. **`sele4n-hal`** — Kernel-side, bare-metal Raspberry Pi 5 (BCM2712, Cortex-A76) hardware abstraction layer, deliberately outside the user-space chain (zero runtime dependencies; only a test-only dev-dependency on `sele4n-types` to cross-check its hand-mirrored `OperationId`): GIC-400 interrupt controller, ARM Generic Timer, ARMv8 MMU configuration, TLB maintenance and cross-core shootdown, per-CPU state, PSCI-based SMP bring-up, ticket/RW locks, PL011 UART, typed SVC dispatch, and the FFI bridge exporting into the Lean kernel (`ffi.rs`).
 
 ### Website integration
 
@@ -856,8 +856,9 @@ wholesale. Those copies said `546` build jobs while `index.html` said `574`.
   of a mirror, so `readProjectVersion()` reads the declaration from the same
   pinned checkout and `canonicalCrossChecks` reports any disagreement.
 - **Four figures are counted off the digest-verified sources**, which the
-  artifact's inventory cannot answer on its own: `syscalls` (constructors of
-  `inductive SyscallId`), `externs` (`@[extern …]` declarations), and the two
+  artifact's inventory cannot answer on its own: `operations` (constructors of
+  `inductive OperationId`; the key was `syscalls` through website 0.39.4, and
+  the type `SyscallId` through kernel 0.38.23), `externs` (`@[extern …]` declarations), and the two
   enforcement-boundary sizes, read from the `.length = N` statements the kernel
   proves by `rfl` (`provedLength()`). Reading the theorem rather than a
   sentence about it is what upstream's own docstring asks for. (A fifth,
@@ -866,14 +867,14 @@ wholesale. Those copies said `546` build jobs while `index.html` said `574`.
   Surface rows are hand-written (each names its implementing file), so
   `static-values.test.mjs` requires them to list every number in
   `site-data.json#syscallNumbers` exactly once. They stopped at ID 34 under a
-  lead that said "All 41". The list is `SyscallId.toNat` of each constructor,
+  lead that said "All 41". The list is `OperationId.toNat` of each constructor,
   read from the same source as the count (`syscallSurfaceNumbers`); the test
   expected the range `0 … syscalls-1` until 0.37.19 retired `lifecycleRetype`
   (ID 8) without renumbering, leaving 47 syscalls numbered 0–47; 0.37.32 retired `tcbSetFaultHandler` (ID 34) the same way, leaving 46.
-  Since 0.37.33 (WS-SX SX7) `SyscallId.toNat` is internal: x7 carries one of
+  Since 0.37.33 (WS-SX SX7) `OperationId.toNat` is internal: x7 carries one of
   seL4-MCS's eleven syscalls and x1's invocation label selects the operation.
   The rows now carry `(label N)` and the test holds them to
-  `site-data.json#invocationLabels` (`SyscallId.label?`, read by
+  `site-data.json#invocationLabels` (`OperationId.label?`, read by
   `syscallInvocationLabels`), with one `<code data-op>` entry per operation, so
   the count and the label list are both checked.
 - **The footer and the sitemap are stamped as well.** The no-JS footer read
@@ -904,7 +905,7 @@ wholesale. Those copies said `546` build jobs while `index.html` said `574`.
   line on the branch tip.
 - **A coverage claim is gated on coverage.** The page says the Rust wrappers
   cover all the syscalls; `syscalls` counts Lean constructors and cannot see
-  `sele4n-sys`, so `assertSyscallWrapperCoverage()` checks the correspondence
+  `sele4n-sys`, so `assertOperationWrapperCoverage()` checks the correspondence
   and fails the sync when a syscall has no wrapper. The figure stays
   canonical-or-absent — the Rust inventory gates publication, it derives
   nothing.
@@ -1042,7 +1043,7 @@ Schema v3 (the 0.36.121 resync) goes from *names* to *decisions*:
   than believe, that the caller was current, where x0 resolves, whether the
   right was held, whether the flow was allowed, which thread the scheduler
   picks, and that a derived capability attenuates; grounding adds x7 against
-  `SyscallId.toNat`. Sixteen executable invariant mirrors run over every state.
+  `OperationId.toNat`. Sixteen executable invariant mirrors run over every state.
 - **Scenes draw the kernel's structures, not a story about them.** Six scenes —
   kernel path, IPC, scheduler, CSpace, memory, information flow — each a lens on
   the same folded state, all drawn at 1:1 and probed in a browser
@@ -1063,7 +1064,7 @@ and closes the gap v3 left between a resolved name and a relevant one:
   validator compares op for op. The MCS refill algebra is transcribed from
   `SchedContext/Budget.lean`; a budget charge and a refill release are ops that
   name only their subject, so a trace cannot record a wrong number.
-- **The type gate, and gates held to their arm.** `syscallTargetAccepted` is a
+- **The type gate, and gates held to their arm.** `operationTargetAccepted` is a
   stage of its own, before any right. Whether an arm runs a flow gate at all is
   the engine's to say (`flowGated`); v3 let a step record a check its arm never
   makes, and one did (a signal to a queued waiter asked about the waiter too).
@@ -1493,7 +1494,7 @@ What the previous release did is worth recording accurately, because the first
 `normalizeMapData` sorted the inventory by name. Its live tree rebuild then
 dropped `Main.lean` — `isLeanModulePath` admitted only `SeLe4n/**` — so the
 selection became invalid and `renderContextChooser` fell back to the first
-entry of the score-sorted list, `…IPC.Invariant.Structural.DualQueueMembership`.
+entry of the score-sorted list, `…IPC.Invariant.Structural.EndpointQueueMembership`.
 The docs had described that second state as "the default". The tree path now
 keeps `Main.lean`; the score heuristic stays out of the default.
 
@@ -2231,12 +2232,12 @@ snapshot regenerated from it (schema v5).
   x0 resolves to and the label (`E.selectOperation`, mirroring
   `Syscall.selectOperation`): on an endpoint, a notification or a reply
   capability the type decides and the label is message data; elsewhere the
-  label does (`SyscallId.label?`). `checkEngineTables` compares the engine's
+  label does (`OperationId.label?`). `checkEngineTables` compares the engine's
   `SEL4_SYSCALLS` and `INVOCATION_LABEL` with the kernel's, entry for entry.
 - **The reply capability is in x6** on the receives that may reply
   (`receiveReplyAddr?`); a Wait names none. The two server receives moved their
   reply object there.
-- **Rights where seL4 checks them.** `syscallRequiredRight` became
+- **Rights where seL4 checks them.** `operationRequiredRight` became
   `Option AccessRight`; the retype, Page_Map, Page_Unmap and the
   scheduling-context bind check none, and their steps have no rights stage.
 - **No untyped reset.** `untypedReset` is gone from the kernel and from the op
@@ -2459,11 +2460,20 @@ and uploads it as the artifact `codebase-map` from its Tier 0 job
   held to its digest alone. Later commits have no such file and only the
   artifact applies. The site never generates the map: that would run the
   kernel's Python against a checkout the sync treats as hostile input.
+- **A snapshot is a commit with both artifacts.** The map and the image
+  report must both be readable at exactly the commit (`snapshotAt()`, the same
+  test at the tip and in the walk; the pure choice is `firstSnapshotCommit()`
+  in `kernel-ci.mjs`), and the report found there is the one the kernel block
+  quotes. Asking about the map alone let the walk stop on a commit whose run
+  was cancelled after Tier 0 — map present, image report absent — and the sync
+  then failed while an older commit had both.
 - **Unpinned, an older revision is said out loud.** `main`'s runs cancel one
-  another, and the head's run may still be going or may have failed Tier 0.
+  another, and the head's run may still be going or may have failed a job.
   The sync then walks back along `main`'s first-parent history, at most 20
-  commits, to the newest commit whose map it can read, warns naming it, and
-  records it as `commitSha`. A pinned run takes no walk.
+  commits, to the newest commit that has both, warns naming it and what each
+  commit it passed over lacked ("map", "image report" or both), and records it
+  as `commitSha`. A pinned run takes no walk and fails naming the half its
+  commit lacks.
 
 A real pinned run at seLe4n ffc9c96 (the bundled revision, which still carries
 the in-tree map) reproduced every snapshot byte for byte apart from

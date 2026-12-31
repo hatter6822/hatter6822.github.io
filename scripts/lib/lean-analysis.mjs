@@ -204,7 +204,7 @@ export function stripLeanComments(sourceText) {
 /**
  * Count the constructors of a named `inductive`.
  *
- * The syscall surface is an `inductive SyscallId` whose constructors are the
+ * The syscall surface is an `inductive OperationId` whose constructors are the
  * syscalls, so this is how the site learns how many there are instead of a
  * human retyping the number into three sentences and six locale files. Returns
  * `undefined` when the declaration is not found, so a rename upstream fails

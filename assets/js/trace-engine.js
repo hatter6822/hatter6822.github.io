@@ -22,7 +22,7 @@
  *                        and the CNode's radix (`resolveAddressBits`)
  *       `flowsTo`        `securityFlowsTo` over (confidentiality, integrity)
  *       `msgInfoWord`    the x1 encoding (`MessageInfo.encode`)
- *       `targetAccepted` the type gate (`syscallTargetAccepted`)
+ *       `targetAccepted` the type gate (`operationTargetAccepted`)
  *       `scTickExhausts`, `scChargeBudget`, `scReleaseReadyHead` the sporadic
  *                        refill algebra a tick and a release run
  *                        (`SchedContext.tickExhausts`, `.chargeBudget`,
@@ -75,8 +75,8 @@
   var EVENT_OPS = ["flowCheck", "vspaceReject", "note"];
 
   /* The stages of the checked syscall path. `syscallEntryChecked` runs entry
-     and decode; `syscallInvokeTyped` resolves x0 (lookup), checks the
-     capability's type against the syscall (`syscallTargetAccepted`), then its
+     and decode; `operationInvokeTyped` resolves x0 (lookup), checks the
+     capability's type against the syscall (`operationTargetAccepted`), then its
      right; the arm then decodes its own arguments and gates the information
      flow, in an order that is the arm's own (a send checks the flow after its
      bounds, a receive before anything else), and runs the operation. So the
@@ -103,21 +103,24 @@
      operation: the operation is selected from the syscall, the invoked
      capability's type and the message label (WS-SX SX7). */
   var SEL4_SYSCALLS = { call: 1, replyRecv: 2, nbSendRecv: 3, nbSendWait: 4, send: 5, nbSend: 6, recv: 7, nbRecv: 8, wait: 9, nbWait: 10, yield: 11 };
-  /* `SyscallId.label?`: the invocation label (seL4's generated
+  /* `OperationId.label?`: the invocation label (seL4's generated
      `invocation_label`, aarch64 MCS) that selects each labelled operation.
      The IPC operations and the yield carry none: the capability's type, or the
      syscall itself, selects them, and their label is the sender's data. */
   var INVOCATION_LABEL = {
-    untypedRetype: 1, tcbSetPriority: 6, tcbSetMCPriority: 7, tcbSetIPCBuffer: 10, tcbSetSpace: 11, tcbSuspend: 12, tcbResume: 13,
+    untypedRetype: 1, tcbReadRegisters: 2, tcbWriteRegisters: 3, tcbCopyRegisters: 4, tcbSetPriority: 6, tcbSetMCPriority: 7, tcbSetTimeoutEndpoint: 9, tcbSetIPCBuffer: 10, tcbSetSpace: 11, tcbSuspend: 12, tcbResume: 13,
     tcbBindNotification: 14, tcbUnbindNotification: 15, cspaceRevoke: 18, cspaceDelete: 19, cspaceCopy: 21, cspaceMint: 22, cspaceMove: 23,
     irqControlGet: 26, irqHandlerAck: 27, irqHandlerSetNotification: 28, irqHandlerClear: 29,
     schedContextConfigure: 33, schedContextBind: 34, schedContextUnbind: 35, schedContextUnbindObject: 36, schedContextConsumed: 37, schedContextYieldTo: 38,
+    vspaceCleanData: 39, vspaceInvalidateData: 40, vspaceCleanInvalidateData: 41,
     vspaceUnifyInstruction: 42, pageTableMap: 44, pageTableUnmap: 45, vspaceMap: 46, vspaceUnmap: 47,
+    pageCleanData: 48, pageInvalidateData: 49, pageCleanInvalidateData: 50, pageUnifyInstruction: 51, pageGetAddress: 52,
     asidControlMakePool: 53, asidPoolAssign: 54, mintReplyCap: 60,
-    declassify: 61, auditRead: 62, auditDrain: 63, declassifySignal: 64, tcbSetAffinity: 66
+    declassify: 61, auditRead: 62, auditDrain: 63, declassifySignal: 64, tcbSetAffinity: 66,
+    untypedDescribe: 91, cnodeSlotOccupied: 92
   };
   function invocationLabel(syscallId) { return hasOwn(INVOCATION_LABEL, syscallId) ? INVOCATION_LABEL[syscallId] : null; }
-  /* `SyscallId.ofLabel?`, `label?`'s inverse. */
+  /* `OperationId.ofLabel?`, `label?`'s inverse. */
   function operationOfLabel(label) {
     for (var k in INVOCATION_LABEL) if (hasOwn(INVOCATION_LABEL, k) && INVOCATION_LABEL[k] === label) return k;
     return null;
@@ -142,7 +145,7 @@
      still holds exactly, so `msgInfoWord` never rounds. */
   var MSG_LIMITS = { length: 120, extraCaps: 3, label: 2199023255551 };
 
-  /* `syscallMissingRightError`: the answer to a capability of the syscall's
+  /* `operationMissingRightError`: the answer to a capability of the syscall's
      type that lacks its right. seL4 refuses an endpoint or notification
      capability without `CanSend` or `CanReceive` as an invalid capability
      (`InvalidCapability`, capability 0), and so does the kernel; every other
@@ -161,7 +164,7 @@
   var CAP_KINDS = ["endpoint", "notification", "cnode", "untyped", "frame", "vspace", "pageTable", "reply", "tcb", "schedContext",
     "irqControl", "irqHandler", "auditTrail", "schedControl", "asidControl", "asidPool"];
 
-  /* `syscallObjectKind?`: the kind of object a syscall's `.object` capability
+  /* `operationObjectKind?`: the kind of object a syscall's `.object` capability
      must name, by the engine's capability kinds (`vspace` is the kernel's
      `vspaceRoot`). A syscall absent from this table and from
      `SYSCALL_TARGET_KIND` invokes no object capability. Page_Map is an
@@ -172,15 +175,20 @@
     send: "endpoint", receive: "endpoint", call: "endpoint", replyRecv: "endpoint",
     notificationSignal: "notification", notificationWait: "notification",
     cspaceMint: "cnode", cspaceCopy: "cnode", cspaceMove: "cnode", cspaceDelete: "cnode", cspaceRevoke: "cnode", mintReplyCap: "cnode",
-    untypedRetype: "untyped",
+    cnodeSlotOccupied: "cnode",
+    untypedRetype: "untyped", untypedDescribe: "untyped",
     vspaceMap: "frame", vspaceUnmap: "frame", vspaceUnifyInstruction: "vspace",
+    vspaceCleanData: "vspace", vspaceInvalidateData: "vspace", vspaceCleanInvalidateData: "vspace",
+    pageCleanData: "frame", pageInvalidateData: "frame", pageCleanInvalidateData: "frame", pageUnifyInstruction: "frame",
+    pageGetAddress: "frame",
     schedContextBind: "schedContext", schedContextUnbind: "schedContext", schedContextUnbindObject: "schedContext",
     schedContextConsumed: "schedContext", schedContextYieldTo: "schedContext",
     tcbSuspend: "tcb", tcbResume: "tcb", tcbSetPriority: "tcb", tcbSetMCPriority: "tcb", tcbSetIPCBuffer: "tcb",
     tcbSetAffinity: "tcb", tcbBindNotification: "tcb", tcbUnbindNotification: "tcb", tcbSetSpace: "tcb",
+    tcbSetTimeoutEndpoint: "tcb", tcbReadRegisters: "tcb", tcbWriteRegisters: "tcb", tcbCopyRegisters: "tcb",
     pageTableMap: "pageTable", pageTableUnmap: "pageTable"
   };
-  /* The non-object arms of `syscallTargetAccepted`: a capability whose
+  /* The non-object arms of `operationTargetAccepted`: a capability whose
      `CapTarget` is not `.object` is accepted by exactly these syscalls. The
      declassifications are invocations of the audit-trail capability, each
      naming its object as extra capability 0. */
@@ -194,7 +202,7 @@
   };
   var NON_OBJECT_KINDS = ["reply", "irqControl", "irqHandler", "auditTrail", "schedControl", "asidControl", "asidPool"];
 
-  /* `syscallReceivesOnCap`: the syscalls that receive on the invoked
+  /* `operationReceivesOnCap`: the syscalls that receive on the invoked
      capability (seL4's `handleRecv`) and so look no extra capability up. */
   var RECEIVES_ON_CAP = ["receive", "notificationWait", "replyRecv"];
 
@@ -206,10 +214,13 @@
     cspaceMove: 4,
     vspaceMap: 3, irqControlGet: 3, auditRead: 3,
     mintReplyCap: 2, vspaceUnifyInstruction: 2, pageTableMap: 2, tcbSetSpace: 2, asidControlMakePool: 2,
+    vspaceCleanData: 2, vspaceInvalidateData: 2, vspaceCleanInvalidateData: 2,
+    pageCleanData: 2, pageInvalidateData: 2, pageCleanInvalidateData: 2, pageUnifyInstruction: 2,
+    tcbReadRegisters: 2, tcbWriteRegisters: 2,
     cspaceDelete: 1, cspaceRevoke: 1, tcbSetPriority: 1, tcbSetMCPriority: 1, tcbSetIPCBuffer: 1, tcbSetAffinity: 1,
-    auditDrain: 1
+    auditDrain: 1, tcbCopyRegisters: 1, cnodeSlotOccupied: 1
   };
-  /* `syscallReadsOverflow`: the syscalls whose message words past x5 are read
+  /* `operationReadsOverflow`: the syscalls whose message words past x5 are read
      from the caller's IPC buffer. */
   var READS_OVERFLOW = ["send", "call", "reply", "replyRecv", "schedContextConfigure", "cspaceMint", "cspaceCopy", "untypedRetype"];
 
@@ -789,7 +800,7 @@
   }
   /* `syscallResolveCap`: the capability the address names; an empty slot is
      no lookup failure but seL4's `InvalidCapability`, refused after the
-     extra capabilities are looked up (`syscallInvokeTyped`). */
+     extra capabilities are looked up (`operationInvokeTyped`). */
   function resolveCap(s, threadId, cptr) {
     var r = resolveCapSlot(s, threadId, cptr);
     if (r.error) return r;
@@ -814,7 +825,7 @@
      message's extra-capability count names is looked up in the caller's
      CSpace, after the invoked capability and before its decode; the first
      failed walk refuses the call as `failedLookup`. A syscall that receives on
-     its capability looks none up (`syscallExtraCapCount`). An empty slot is
+     its capability looks none up (`operationExtraCapCount`). An empty slot is
      no failure: it yields the null capability, which the arm refuses. */
   function lookupExtraCaps(s, threadId, syscallId, cptrs) {
     var out = [];
@@ -859,11 +870,11 @@
     return (Number(mi.length) || 0) + (Number(mi.extraCaps) || 0) * 128 + (Number(mi.capsUnwrapped) || 0) * 512 + (Number(mi.label) || 0) * 4096;
   }
 
-  /* ── The type gate (`syscallTargetAccepted`) ─────────────── */
+  /* ── The type gate (`operationTargetAccepted`) ─────────────── */
 
   /* A capability is of the syscall's type when its target constructor is the
      one the syscall invokes and, for an object capability, the object is of
-     the syscall's kind. A syscall that invokes no object (`syscallObjectKind?`
+     the syscall's kind. A syscall that invokes no object (`operationObjectKind?`
      is `none`) accepts no object capability. The yield invokes no capability
      and accepts none. */
   function targetAccepted(syscallId, cap) {
@@ -911,25 +922,39 @@
      gate on the IPC syscalls, the lattice itself on a reply (replier →
      caller), on a notification signal or wait, on a mint, copy or move between
      CNodes. In `dispatchCapabilityOnlyChecked`: the notification bind
-     (`bindNotificationChecked`), and two label gates in
-     front of capability-only operations: a scheduling-context bind
-     (`schedContextBindLabelGate`) and an ASID-pool assign
-     (`asidPoolAssignLabelGate`). Every other capability-only arm (delete,
-     CSpace revoke, the untyped, address-space, interrupt and thread-control
-     syscalls) runs none. Eleven of these are the kernel's `.policyGated`
-     entries of `enforcementBoundary`; the sync compares the two, and the arms
-     that read the labeling context, at the revision the trace is grounded in
-     (`checkEngineTables`). */
+     (`bindNotificationChecked`), and label gates in front of
+     capability-only operations, under one rule (gated in every direction in
+     which the call moves contents or writes state): a scheduling-context bind
+     (`schedContextBindLabelGate`), an ASID-pool assign
+     (`asidPoolAssignLabelGate`), the register read, write and copy
+     (`tcbRegistersLabelGate`, after the argument decode; the copy once its
+     source resolves), Consumed and YieldTo (`objectReadWriteLabelGate`),
+     GetAddress and the untyped's Describe (`objectReadLabelGate`), and the
+     CNode's SlotOccupied (`objectReadLabelGateAfter`, after the decode). Every
+     other capability-only arm (delete, CSpace revoke, retype, the address-space,
+     interrupt and remaining thread-control operations) runs none. Eleven of
+     these are the kernel's `.policyGated` entries of `enforcementBoundary`; the
+     sync compares the two, and the arms that read the labeling context, at the
+     revision the trace is grounded in (`checkEngineTables`). The register write
+     asks caller → thread, GetAddress, Describe and SlotOccupied object →
+     caller, one way each; the copy asks three one-way flows (caller → source,
+     caller → destination, source → destination), one `flowCheck` each. */
   var FLOW_GATED = ["send", "receive", "call", "reply", "replyRecv", "cspaceMint", "cspaceCopy", "cspaceMove",
     "notificationSignal", "notificationWait",
-    "tcbBindNotification", "schedContextBind", "asidPoolAssign"];
+    "tcbBindNotification", "schedContextBind", "asidPoolAssign",
+    "tcbReadRegisters", "tcbWriteRegisters", "tcbCopyRegisters",
+    "schedContextConsumed", "schedContextYieldTo", "pageGetAddress",
+    "untypedDescribe", "cnodeSlotOccupied"];
   /* The gates that join only equal labels (`twoWayLabelGate`, v0.37.37): every
      endpoint operation (`endpointFlowGate`), a notification wait and a
-     notification bind (`notificationFlowGate`), and the two label gates. A
+     notification bind (`notificationFlowGate`), the bind and assign label
+     gates, the register read (`tcbReadRegistersLabelAdmits`), and Consumed and
+     YieldTo (`objectReadWriteLabelGate`). A
      one-way gate would let a higher thread queue on a lower object, where the
      lower observer sees the queue and a later operation's result depends on
      it. A signal, a reply and a CNode copy stay one-way. */
-  var TWO_WAY_GATED = ["send", "receive", "call", "replyRecv", "notificationWait", "tcbBindNotification", "schedContextBind", "asidPoolAssign"];
+  var TWO_WAY_GATED = ["send", "receive", "call", "replyRecv", "notificationWait", "tcbBindNotification", "schedContextBind", "asidPoolAssign",
+    "tcbReadRegisters", "schedContextConsumed", "schedContextYieldTo"];
   function flowGateTwoWay(syscallId) { return TWO_WAY_GATED.indexOf(syscallId) !== -1; }
   /* What the step's gate answers for a flow `src → dst`: `securityFlowsTo`
      both ways for a two-way gate, one way otherwise. */
@@ -941,6 +966,16 @@
      policy is the context's), and the audit pair reads the monitor clearance. */
   var CONTEXT_ARMS_UNGATED = ["declassify", "declassifySignal", "auditRead", "auditDrain"];
   function flowGated(syscallId) { return FLOW_GATED.indexOf(syscallId) !== -1; }
+  /* How many one-way flows a gated arm asks the policy, each one `flowCheck`
+     (`flowChecksAsked`). Every gate asks one, except the register copy's,
+     which asks three (`tcbCopyRegistersLabelAdmits`: caller → source,
+     caller → destination, source → destination) and admits only when all
+     three hold; it stops at the first that fails, as `&&` does. */
+  var FLOW_CHECKS = { tcbCopyRegisters: 3 };
+  function flowChecksAsked(syscallId) {
+    if (!flowGated(syscallId)) return 0;
+    return hasOwn(FLOW_CHECKS, syscallId) ? FLOW_CHECKS[syscallId] : 1;
+  }
   function truncationMinimum(syscallId) { return hasOwn(TRUNCATION_MIN, syscallId) ? TRUNCATION_MIN[syscallId] : 0; }
   function readsOverflow(syscallId) { return READS_OVERFLOW.indexOf(syscallId) !== -1; }
 
@@ -1685,6 +1720,8 @@
     SYSCALL_OBJECT_KIND: SYSCALL_OBJECT_KIND,
     SYSCALL_TARGET_KIND: SYSCALL_TARGET_KIND,
     FLOW_GATED: FLOW_GATED,
+    FLOW_CHECKS: FLOW_CHECKS,
+    flowChecksAsked: flowChecksAsked,
     CONTEXT_ARMS_UNGATED: CONTEXT_ARMS_UNGATED,
     TRUNCATION_MIN: TRUNCATION_MIN,
     READS_OVERFLOW: READS_OVERFLOW,

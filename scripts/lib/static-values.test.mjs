@@ -273,11 +273,11 @@ test('every anchored deep link on the real page names the resolved revision', as
 
 test('the API Surface table lists every operation the snapshot counts, once each', async () => {
   // The table stopped at ID 34 while the lead above it said "All 41":
-  // `syscalls` is counted from `SyscallId`, the rows were typed by hand. The
+  // `operations` is counted from `OperationId`, the rows were typed by hand. The
   // rows are still hand-written (each names its implementing file), so this
-  // holds them to the surface: one row entry per `SyscallId` constructor, and
-  // every invocation label the snapshot records (`SyscallId.label?`), once
-  // each. Through 0.37.33 the rows carried `SyscallId.toNat` as "(ID n)";
+  // holds them to the surface: one row entry per `OperationId` constructor, and
+  // every invocation label the snapshot records (`OperationId.label?`), once
+  // each. Through 0.37.33 the rows carried `OperationId.toNat` as "(ID n)";
   // WS-SX SX7 made x1's label the selector and the number internal.
   const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
   const data = JSON.parse(await readFile(new URL('../../data/site-data.json', import.meta.url), 'utf8'));
@@ -286,7 +286,7 @@ test('the API Surface table lists every operation the snapshot counts, once each
   assert.ok(table, 'index.html has the API Surface table');
   const entries = [...table[1].matchAll(/<code data-op>([A-Za-z]+)<\/code>/g)].map((match) => match[1]);
   assert.equal(new Set(entries).size, entries.length, 'no operation is listed twice');
-  assert.equal(entries.length, data.syscalls, 'one entry per operation the snapshot counts');
+  assert.equal(entries.length, data.operations, 'one entry per operation the snapshot counts');
   const labels = [...table[1].matchAll(/\(label (\d+)\)/g)].map((match) => Number(match[1]));
   assert.deepEqual([...labels].sort((a, b) => a - b), data.invocationLabels,
     'the API table must list every invocation label exactly once (data/site-data.json#invocationLabels)');

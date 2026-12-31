@@ -2160,12 +2160,12 @@ test('the workspace defaults to SeLe4n.Kernel.API when the snapshot carries it',
 
   const withApi = hooks.normalizeMapData({
     modules: [
-      { name: 'SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership', path: 'SeLe4n/Kernel/IPC/Invariant/Structural/DualQueueMembership.lean' },
+      { name: 'SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership', path: 'SeLe4n/Kernel/IPC/Invariant/Structural/EndpointQueueMembership.lean' },
       { name: 'SeLe4n.Kernel.API', path: 'SeLe4n/Kernel/API.lean' }
     ],
     moduleMeta: {
       // The hub with the highest heuristic score must not win the default.
-      'SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership': { theorems: 452 },
+      'SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership': { theorems: 452 },
       'SeLe4n.Kernel.API': { theorems: 140 }
     }
   });
@@ -2181,7 +2181,7 @@ test('the workspace defaults to SeLe4n.Kernel.API when the snapshot carries it',
 
 test('moduleSubsystem caps the namespace at three segments', async () => {
   const hooks = await loadMapTestHooks();
-  assert.equal(hooks.moduleSubsystem('SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership'), 'SeLe4n.Kernel.IPC');
+  assert.equal(hooks.moduleSubsystem('SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership'), 'SeLe4n.Kernel.IPC');
   assert.equal(hooks.moduleSubsystem('SeLe4n.Kernel.IPC.Invariant'), 'SeLe4n.Kernel.IPC');
   assert.equal(hooks.moduleSubsystem('SeLe4n.Kernel.API'), 'SeLe4n.Kernel');
   assert.equal(hooks.moduleSubsystem('SeLe4n.Model.Object.Types'), 'SeLe4n.Model.Object');
@@ -2193,7 +2193,7 @@ test('moduleSubsystem caps the namespace at three segments', async () => {
 test('over-budget lanes group modules by subsystem and open groups in place', async () => {
   const hooks = await loadMapTestHooks();
   const imports = [
-    'SeLe4n.Kernel.IPC.DualQueue', 'SeLe4n.Kernel.IPC.Invariant', 'SeLe4n.Kernel.IPC.CrossCore.Fault',
+    'SeLe4n.Kernel.IPC.EndpointQueue', 'SeLe4n.Kernel.IPC.Invariant', 'SeLe4n.Kernel.IPC.CrossCore.Fault',
     'SeLe4n.Kernel.Architecture.Adapter', 'SeLe4n.Kernel.Architecture.VSpace',
     'SeLe4n.Kernel.Scheduler.Operations', 'SeLe4n.Kernel.Scheduler.Invariant',
     'SeLe4n.Kernel.Service.Registry',
@@ -2208,7 +2208,7 @@ test('over-budget lanes group modules by subsystem and open groups in place', as
     'SeLe4n.Kernel.IPC:3', 'SeLe4n.Kernel.Architecture:2', 'SeLe4n.Kernel.Scheduler:2',
     'SeLe4n:1', 'SeLe4n.Kernel.Capability:1', 'SeLe4n.Kernel.Service:1'
   ], 'largest subsystems first, ties alphabetical, input order kept inside a group');
-  assert.deepEqual(Array.from(groups[0].members), ['SeLe4n.Kernel.IPC.DualQueue', 'SeLe4n.Kernel.IPC.Invariant', 'SeLe4n.Kernel.IPC.CrossCore.Fault']);
+  assert.deepEqual(Array.from(groups[0].members), ['SeLe4n.Kernel.IPC.EndpointQueue', 'SeLe4n.Kernel.IPC.Invariant', 'SeLe4n.Kernel.IPC.CrossCore.Fault']);
 
   const collapsed = hooks.buildLaneEntries(imports, 'imports');
   assert.equal(collapsed.grouped, true, 'ten imports exceed a budget of eight');
@@ -2226,13 +2226,13 @@ test('over-budget lanes group modules by subsystem and open groups in place', as
   assert.deepEqual(
     Array.from(expanded.entries.slice(ipcIndex + 1, ipcIndex + 4), (entry) => [entry.name, entry.nested, entry.groupKey]),
     [
-      ['SeLe4n.Kernel.IPC.DualQueue', true, 'SeLe4n.Kernel.IPC'],
+      ['SeLe4n.Kernel.IPC.EndpointQueue', true, 'SeLe4n.Kernel.IPC'],
       ['SeLe4n.Kernel.IPC.Invariant', true, 'SeLe4n.Kernel.IPC'],
       ['SeLe4n.Kernel.IPC.CrossCore.Fault', true, 'SeLe4n.Kernel.IPC']
     ],
     'an opened group lists its members right below it, nested'
   );
-  assert.ok(expanded.visibleModules.includes('SeLe4n.Kernel.IPC.DualQueue'));
+  assert.ok(expanded.visibleModules.includes('SeLe4n.Kernel.IPC.EndpointQueue'));
 
   const withinBudget = hooks.buildLaneEntries(imports.slice(0, 8), 'imports');
   assert.equal(withinBudget.grouped, false, 'a lane within budget stays flat');
@@ -2482,7 +2482,7 @@ test('the boundary relation follows the Lean declaration kind, and only then the
 });
 
 test('the bundled snapshot carries the foreign-function seam, directed both ways', async () => {
-  const { hooks } = await loadBundledState();
+  const { hooks, raw } = await loadBundledState();
   const index = hooks.bridgeIndex();
   assert.ok(index.links > 150, `expected the seam to carry real weight, got ${index.links} links`);
 
@@ -2490,7 +2490,13 @@ test('the bundled snapshot carries the foreign-function seam, directed both ways
   const seam = fromLean.find((edge) => edge.rustNode === 'sele4n-hal::ffi');
   assert.ok(seam, 'SeLe4n.Platform.FFI should reach sele4n-hal::ffi');
   assert.equal(seam.relation, 'implements');
-  assert.ok(seam.links.length > 60, `the FFI seam should carry most of the opaque declarations, got ${seam.links.length}`);
+  /* "Most" of the module's own opaque declarations, counted off the snapshot:
+     the kernel moves externs in and out of this module from one release to
+     the next, so a typed count goes stale while the relation still holds. */
+  const opaques = (raw.moduleMeta['SeLe4n.Platform.FFI']?.symbols?.byKind?.opaque || []).length;
+  assert.ok(opaques > 0, 'SeLe4n.Platform.FFI should declare opaque externs');
+  assert.ok(seam.links.length * 2 > opaques,
+    `the FFI seam should carry most of the module's ${opaques} opaque declarations, got ${seam.links.length}`);
   for (const link of seam.links) {
     assert.equal(link.leanKind, 'opaque', `${link.leanName} should have no Lean body`);
     assert.equal(link.rustKind, 'fn');
@@ -3207,7 +3213,7 @@ test('typing in the context search selects nothing until the pick is committed',
 test('in-module declaration search reads a per-module index with the same entries', async () => {
   const { hooks } = await loadBundledState();
   hooks.buildSearchIndex();
-  const module = 'SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership';
+  const module = 'SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership';
   const entries = Array.from(hooks.declarationSearchEntriesIn(module));
   assert.ok(entries.length > 50, `the module has its entries (${entries.length})`);
   assert.ok(entries.every((entry) => entry.module === module));

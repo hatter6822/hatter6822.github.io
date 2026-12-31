@@ -43,10 +43,11 @@
  * regenerated and reviewed against one known upstream commit. The snapshot
  * still records `sourceRef: main`; `commitSha` names the exact revision. A
  * pinned run regenerates at the requested revision or not at all: that
- * commit's map, from its tree or its CI artifact, or a failure. Unpinned, the
- * sync takes `main`'s head when its map is readable, and otherwise walks back
- * (at most WALK_BACK_COMMITS) to the newest commit whose map is, warns, and
- * describes that commit.
+ * commit's map, from its tree or its CI artifact, and its image report, or a
+ * failure naming the half it lacks. Unpinned, the sync takes `main`'s head
+ * when both can be read there, and otherwise walks back (at most
+ * WALK_BACK_COMMITS) to the newest commit where both can, warns naming what
+ * each commit it passed over lacked, and describes that commit.
  *
  * Network shape: one shallow clone (deepened only for a walk back), then a few
  * REST calls to api.github.com and up to two artifact downloads from the
@@ -84,8 +85,12 @@ import {
   artifactEntry,
   ciJobSucceeded,
   ciRunCandidates,
+  SNAPSHOT_IMAGE,
+  SNAPSHOT_MAP,
   codebaseMapProvenanceIssues,
   codebaseMapSource,
+  describeSkipped,
+  firstSnapshotCommit,
   liveArtifact
 } from './lib/kernel-ci.mjs';
 import {
@@ -98,7 +103,7 @@ import {
   isSafeGitRef,
   declarationIndexFromModules,
   externBridgeSize,
-  syscallSurfaceSize,
+  operationSurfaceSize,
   nonInterferenceCoverage,
   productionModules,
   siteMetricsFromCodebaseMap,
@@ -121,7 +126,7 @@ const CLONE_URL = `https://github.com/${REPO}.git`;
 const METRICS_PATH = 'docs/codebase_map.json';
 const MANIFEST_PATH = 'lakefile.toml';
 const TRACES_PATH = 'docs/execution-traces.json';
-/* The user-space crate whose wrappers the landing page says cover the whole syscall surface. */
+/* The user-space crate whose wrappers the landing page says cover every kernel operation. */
 const WRAPPER_CRATE = 'sele4n-sys';
 /* The image artifact carries the ELF and the flat image beside the report;
    one far past that is not the artifact this reads. */
@@ -132,9 +137,24 @@ const KERNEL_IMAGE_REPORT_MAX_BYTES = 16 * 1024 * 1024;
 const KERNEL_MAP_MAX_BYTES = 64 * 1024 * 1024;
 const KERNEL_MAP_ENTRY_MAX_BYTES = 256 * 1024 * 1024;
 /* How far an unpinned sync walks back from main's head for a commit whose map
-   it can read. main's runs cancel one another (one concurrency group per
-   ref), so the head's run may be cancelled, still running, or failed. */
+   and image report it can both read. main's runs cancel one another (one
+   concurrency group per ref), so the head's run may be cancelled, still
+   running, or failed — and Tier 0 finishes long before the image job. */
 const WALK_BACK_COMMITS = 20;
+/* What each artifact is read as: which job made it, its name, the file in it
+   and the caps on its size. */
+const KERNEL_MAP_SPEC = Object.freeze({
+  job: KERNEL_MAP_JOB, artifact: KERNEL_MAP_ARTIFACT, entry: KERNEL_MAP_FILE,
+  maxArchiveBytes: KERNEL_MAP_MAX_BYTES, maxEntryBytes: KERNEL_MAP_ENTRY_MAX_BYTES
+});
+const KERNEL_IMAGE_SPEC = Object.freeze({
+  job: KERNEL_IMAGE_JOB, artifact: KERNEL_IMAGE_ARTIFACT, entry: KERNEL_IMAGE_REPORT,
+  maxArchiveBytes: KERNEL_IMAGE_MAX_BYTES, maxEntryBytes: KERNEL_IMAGE_REPORT_MAX_BYTES
+});
+/* `SELE4N_KERNEL_IMAGE=skip` (development only, where the artifact host is
+   unreachable) drops the image report from the snapshot test as well as the
+   kernel block from the snapshot; validate-data.mjs refuses the result. */
+const IMAGE_REQUIRED = process.env.SELE4N_KERNEL_IMAGE !== 'skip';
 const GITHUB_API = 'https://api.github.com';
 /* Read once, then taken out of the environment before anything is spawned. */
 const GITHUB_TOKEN = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
@@ -244,10 +264,10 @@ async function buildSourceAnchors(work) {
 }
 
 /**
- * The page says the Rust wrappers cover *all* the syscalls. Check it.
+ * The page says the Rust wrappers cover *all* the kernel operations. Check it.
  *
- * `syscalls` counts constructors of Lean's `SyscallId` and knows nothing about
- * `sele4n-sys`, so on its own it would let a new Lean syscall land before its
+ * `operations` counts constructors of Lean's `OperationId` and knows nothing
+ * about `sele4n-sys`, so on its own it would let a new Lean operation land before its
  * wrapper and have the next sync silently upgrade the page's claim to complete
  * coverage. The prose it replaced said "27 of 30", which is the proof that
  * these two surfaces can and do lag each other.
@@ -258,30 +278,30 @@ async function buildSourceAnchors(work) {
  * still states nothing the Rust inventory derives, which is the rule in
  * lib/canonical-map.mjs.
  */
-function assertSyscallWrapperCoverage(codebaseMap, work, rust, published) {
+function assertOperationWrapperCoverage(codebaseMap, work, rust, published) {
   const owner = productionModules(codebaseMap).find((moduleInfo) =>
-    (moduleInfo.declarations || []).some((d) => d?.name === 'SyscallId' && d?.kind === 'inductive'));
-  if (!owner) throw new Error('syscall wrapper coverage: no production module declares `inductive SyscallId`');
+    (moduleInfo.declarations || []).some((d) => d?.name === 'OperationId' && d?.kind === 'inductive'));
+  if (!owner) throw new Error('operation wrapper coverage: no production module declares `inductive OperationId`');
 
-  const constructors = inductiveConstructors(readFileSync(inCheckout(work, owner.path), 'utf8'), 'SyscallId') || [];
+  const constructors = inductiveConstructors(readFileSync(inCheckout(work, owner.path), 'utf8'), 'OperationId') || [];
   if (constructors.length !== published) {
     throw new Error(
-      `syscall wrapper coverage: the snapshot publishes ${published} syscalls but \`SyscallId\` has ` +
+      `operation wrapper coverage: the snapshot publishes ${published} operations but \`OperationId\` has ` +
       `${constructors.length} constructors`
     );
   }
 
   const crate = (rust?.crates || []).find((entry) => entry.name === WRAPPER_CRATE);
-  if (!crate) throw new Error(`syscall wrapper coverage: ${WRAPPER_CRATE} is not in the Rust inventory`);
+  if (!crate) throw new Error(`operation wrapper coverage: ${WRAPPER_CRATE} is not in the Rust inventory`);
 
-  // The two sides spell a syscall differently — Lean `cspaceMint`, Rust
-  // `SyscallId::CSpaceMint` — so the comparison folds case and separators, the
+  // The two sides spell an operation differently — Lean `cspaceMint`, Rust
+  // `OperationId::CSpaceMint` — so the comparison folds case and separators, the
   // same normalization the code map's boundary matcher uses. Matching the Lean
   // spelling literally is what this check got wrong first, and the gate caught
   // it: it reported 19 of 35 missing against a crate that names all 35.
   const fold = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 
-  // Comments and string literals are stripped first: a syscall named only in a
+  // Comments and string literals are stripped first: an operation named only in a
   // doc comment or an error message is not a wrapper, and counting it would
   // let the page keep claiming coverage the crate does not have.
   let text = '';
@@ -292,13 +312,13 @@ function assertSyscallWrapperCoverage(codebaseMap, work, rust, published) {
   }
 
   const wrapped = new Set(
-    [...text.matchAll(/\bSyscallId::([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => fold(match[1]))
+    [...text.matchAll(/\bOperationId::([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => fold(match[1]))
   );
 
   const missing = constructors.filter((name) => !wrapped.has(fold(name)));
   if (missing.length) {
     throw new Error(
-      `syscall wrapper coverage: ${missing.length} of ${constructors.length} syscalls have no wrapper in ` +
+      `operation wrapper coverage: ${missing.length} of ${constructors.length} operations have no wrapper in ` +
       `${WRAPPER_CRATE} (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', …' : ''}). The landing page ` +
       `claims the wrappers cover all of them — correct the prose or wait for the wrappers.`
     );
@@ -340,20 +360,27 @@ function digestOf(work, files) {
 
 /**
  * Clone the kernel and settle on the one commit the snapshot describes, with
- * that commit's codebase map.
+ * that commit's codebase map and the kernel CI's image report for it.
  *
- * The map is read from the commit's tree while the commit carries one (every
+ * A commit is a snapshot only when both can be read at exactly that commit
+ * (`snapshotAt`): the map from its tree while the commit carries one (every
  * commit before the kernel stopped committing `docs/codebase_map.json`), and
- * otherwise from the kernel CI's `codebase-map` artifact of a run at exactly
- * that commit. Either way it is held to the checkout: it names the commit,
- * and its `source_digest` covers the Lean sources the sync digests itself. A
- * mismatch fails the sync; nothing recovers to another revision.
+ * otherwise from the kernel CI's `codebase-map` artifact of a run at it; the
+ * image report from the `rpi5-kernel-image` artifact of a run at it whose
+ * image job passed. The map is held to the checkout (it names the commit, and
+ * its `source_digest` covers the Lean sources the sync digests itself), the
+ * report names the commit, and a mismatch fails the sync: nothing recovers to
+ * another revision.
  *
- * A pinned `SELE4N_REF` is that commit's map or a failure. Unpinned, the head
- * of `main` is taken when its map is readable; when it is not (its run is
- * still going, was cancelled, or failed Tier 0), the sync walks back along
- * main's first-parent history, at most WALK_BACK_COMMITS commits, to the
- * newest commit whose map it can read, says so, and describes that commit.
+ * A pinned `SELE4N_REF` is that commit's snapshot or a failure naming the half
+ * it lacks. Unpinned, the head of `main` is taken when it has both; when it
+ * does not (its run is still going, was cancelled, or failed a job), the sync
+ * walks back along main's first-parent history, at most WALK_BACK_COMMITS
+ * commits, to the newest commit that has both (`firstSnapshotCommit`), says
+ * what each commit it passed over lacked, and describes that commit. The
+ * kernel's CI cancels a run on `main` that a newer merge overtakes, and Tier 0
+ * finishes long before the image job, so a head with the map and no image
+ * report is the common case, not the exception.
  */
 async function acquire() {
   const work = await mkdtemp(join(tmpdir(), 'sele4n-sync-'));
@@ -394,45 +421,91 @@ async function acquireInto(work) {
   }
 
   const tip = checkoutHead(work);
-  const atTip = await codebaseMapAt(work, tip);
-  if (atTip) return { work, ...atTip, walkedBack: false };
+  const has = availabilityAsker(work);
+  const options = { requireImage: IMAGE_REQUIRED };
   if (PINNED_COMMIT) {
-    throw new Error(
-      `SELE4N_REF=${PINNED_COMMIT.slice(0, 7)} carries no ${METRICS_PATH}, and no ${KERNEL_CI_WORKFLOW} push or dispatch run at it ` +
-      `has a passing "${KERNEL_MAP_JOB}" job with an unexpired ${KERNEL_MAP_ARTIFACT} artifact. A pinned sync reads that ` +
-      `commit's map or none (artifacts expire after 90 days).`
-    );
+    // A pinned revision takes no walk: its one commit, or a failure naming
+    // what that commit lacks.
+    const { commitSha, skipped } = await firstSnapshotCommit([tip.commitSha], has, options);
+    if (!commitSha) {
+      throw new Error(
+        `SELE4N_REF=${PINNED_COMMIT.slice(0, 7)} has no ${skipped[0].missing.join(' and no ')}: ${missingExplanation(skipped[0].missing)} ` +
+        `A pinned sync reads that commit's snapshot or none (artifacts expire after 90 days).`
+      );
+    }
+    return { work, ...(await snapshotAt(work, tip)), walkedBack: false };
   }
 
-  // Deepen to the walk's reach, then try main's first-parent history newest first.
+  const atTip = await firstSnapshotCommit([tip.commitSha], has, options);
+  if (atTip.commitSha) return { work, ...(await snapshotAt(work, tip)), walkedBack: false };
+
+  // Deepen to the walk's reach, then try main's first-parent history newest
+  // first. The tip's answer is remembered, not asked again.
   execFileSync('git', ['-C', work, 'fetch', '--quiet', '--depth', String(WALK_BACK_COMMITS), 'origin', tip.commitSha],
     { stdio: ['ignore', 'ignore', 'pipe'] });
   const history = git(work, ['rev-list', '--first-parent', `--max-count=${WALK_BACK_COMMITS}`, tip.commitSha])
     .split('\n').filter((line) => /^[0-9a-f]{40}$/.test(line));
-  for (const commitSha of history.slice(1)) {
-    checkoutCommit(work, commitSha);
-    const found = await codebaseMapAt(work, checkoutHead(work));
-    if (!found) continue;
-    console.warn(
-      `⚠️  ${REF}'s head ${tip.commitSha.slice(0, 7)} has no readable codebase map (no passing "${KERNEL_MAP_JOB}" run with ` +
-      `its ${KERNEL_MAP_ARTIFACT} artifact yet); the snapshot describes ${commitSha.slice(0, 7)}, ` +
-      `${history.indexOf(commitSha)} commit(s) behind it.`
+  const { commitSha, skipped } = await firstSnapshotCommit(history, has, options);
+  if (!commitSha) {
+    const newest = skipped[0];
+    throw new Error(
+      `none of the last ${history.length} commits of ${REF} (${tip.commitSha.slice(0, 7)} back) has both a readable codebase map ` +
+      `and an image report; the newest, ${tip.commitSha.slice(0, 7)}, has no ${newest.missing.join(' and no ')}: ` +
+      `${missingExplanation(newest.missing)} Passed over: ${describeSkipped(skipped)}. Wait for the kernel CI to finish on ` +
+      `main, or pin SELE4N_REF.`
     );
-    return { work, ...found, walkedBack: true };
   }
-  throw new Error(
-    `none of the last ${history.length} commits of ${REF} (${tip.commitSha.slice(0, 7)} back) carries a readable codebase map: ` +
-    `no ${METRICS_PATH} in the tree and no passing "${KERNEL_MAP_JOB}" run with an unexpired ${KERNEL_MAP_ARTIFACT} artifact. ` +
-    `Wait for the kernel CI to finish on main, or pin SELE4N_REF.`
+  checkoutCommit(work, commitSha);
+  const found = await snapshotAt(work, checkoutHead(work));
+  console.warn(
+    `⚠️  ${REF}'s head ${tip.commitSha.slice(0, 7)} is not a snapshot; the snapshot describes ${commitSha.slice(0, 7)}, ` +
+    `${history.indexOf(commitSha)} commit(s) behind it. Passed over: ${describeSkipped(skipped)} ` +
+    `(a run cancelled after Tier 0 leaves the map and no image report).`
   );
+  return { work, ...found, walkedBack: true };
+}
+
+/** Why a half is missing, in words a reader of the failure can act on. */
+function missingExplanation(missing) {
+  const reasons = [];
+  if (missing.includes(SNAPSHOT_MAP)) {
+    reasons.push(`no ${METRICS_PATH} in the tree and no ${KERNEL_CI_WORKFLOW} push or dispatch run at it with a passing ` +
+      `"${KERNEL_MAP_JOB}" job and an unexpired ${KERNEL_MAP_ARTIFACT} artifact.`);
+  }
+  if (missing.includes(SNAPSHOT_IMAGE)) {
+    reasons.push(`no ${KERNEL_CI_WORKFLOW} push or dispatch run at it with a passing "${KERNEL_IMAGE_JOB}" job and an ` +
+      `unexpired ${KERNEL_IMAGE_ARTIFACT} artifact, so the kernel's image size at that commit is unknown.`);
+  }
+  return reasons.join(' ');
 }
 
 /**
- * The verified codebase map of the checked-out commit `head`, or undefined
- * when that commit has none to read (no file in its tree, no artifact from a
- * passing run). A map that is there but does not describe the commit fails.
+ * `has(sha)` for `firstSnapshotCommit`: whether the map and the image report
+ * can be read at `sha`, asked of the tree and of the CI's listings only — no
+ * artifact is downloaded to answer it. Remembered per commit.
  */
-async function codebaseMapAt(work, head) {
+function availabilityAsker(work) {
+  const answers = new Map();
+  return async (commitSha) => {
+    if (!answers.has(commitSha)) {
+      const inTree = git(work, ['ls-tree', '--name-only', commitSha, '--', METRICS_PATH]).trim() === METRICS_PATH;
+      const map = codebaseMapSource(inTree ? [METRICS_PATH] : [], METRICS_PATH) === 'tree'
+        || Boolean(await findCiArtifact({ commitSha, ...KERNEL_MAP_SPEC }));
+      const image = IMAGE_REQUIRED ? Boolean(await findCiArtifact({ commitSha, ...KERNEL_IMAGE_SPEC })) : false;
+      answers.set(commitSha, { map, image });
+    }
+    return answers.get(commitSha);
+  };
+}
+
+/**
+ * The checked-out commit `head` as a snapshot: its verified codebase map and,
+ * unless `SELE4N_KERNEL_IMAGE=skip`, the image report the kernel CI wrote at
+ * it. Called only for a commit `firstSnapshotCommit` chose, so both can be
+ * read; anything wrong with what is read — a map of other sources, a report
+ * of another commit, a failed download — fails the sync.
+ */
+async function snapshotAt(work, head) {
   let codebaseMap;
   let where;
   const source = codebaseMapSource(head.files, METRICS_PATH);
@@ -443,15 +516,8 @@ async function codebaseMapAt(work, head) {
     where = `${METRICS_PATH} at ${head.commitSha.slice(0, 7)}`;
     codebaseMap = JSON.parse(readFileSync(inCheckout(work, METRICS_PATH), 'utf8'));
   } else {
-    const found = await fetchCiArtifactEntry({
-      commitSha: head.commitSha,
-      job: KERNEL_MAP_JOB,
-      artifact: KERNEL_MAP_ARTIFACT,
-      entry: KERNEL_MAP_FILE,
-      maxArchiveBytes: KERNEL_MAP_MAX_BYTES,
-      maxEntryBytes: KERNEL_MAP_ENTRY_MAX_BYTES
-    });
-    if (!found) return undefined;
+    const found = await fetchCiArtifactEntry({ commitSha: head.commitSha, ...KERNEL_MAP_SPEC });
+    if (!found) throw new Error(`${KERNEL_MAP_ARTIFACT} at ${head.commitSha.slice(0, 7)} was listed and is gone`);
     where = `${KERNEL_MAP_ARTIFACT} of run ${found.runId}`;
     codebaseMap = JSON.parse(found.text);
   }
@@ -461,7 +527,9 @@ async function codebaseMapAt(work, head) {
   const sourceDigest = digestOf(work, head.files);
   const provenance = codebaseMapProvenanceIssues(codebaseMap, head.commitSha, sourceDigest, where, source);
   if (provenance.length) throw new Error(`${where} does not describe the checkout:\n  ${provenance.join('\n  ')}`);
-  return { codebaseMap, head, sourceDigest, mapOrigin: where };
+
+  const imageReport = IMAGE_REQUIRED ? await fetchKernelImageReport(head.commitSha) : undefined;
+  return { codebaseMap, head, sourceDigest, mapOrigin: where, imageReport };
 }
 
 // ── Snapshot builders ──────────────────────────────────────────────────────
@@ -492,19 +560,19 @@ function buildSiteData(codebaseMap, head, sourceDigest, work, sourceAnchors) {
   // the page states in three places. A missing one means the declaration moved
   // or the tree is unreadable; publishing the previous number instead is
   // exactly the drift this pass is undoing.
-  if (metrics.syscalls === undefined) {
+  if (metrics.operations === undefined) {
     throw new Error(
-      'syscalls could not be counted: the artifact lists no production `inductive SyscallId`, or its source was ' +
-      'unreadable. The syscall surface is published on the landing page and must not fall back to a stale figure.'
+      'kernel operations could not be counted: the artifact lists no production `inductive OperationId`, or its source was ' +
+      'unreadable. The operation count is published on the landing page and must not fall back to a stale figure.'
     );
   }
   // The API table lists each labelled operation under the invocation label
   // that selects it (WS-SX SX7: x7 names an seL4 syscall, x1's label the
   // operation); the labels are sparse, so the count cannot describe them.
   if (!Array.isArray(metrics.invocationLabels) || metrics.invocationLabels.length === 0 ||
-      metrics.invocationLabels.length > metrics.syscalls) {
+      metrics.invocationLabels.length > metrics.operations) {
     throw new Error(
-      'invocation labels could not be read: `SyscallId.label?` does not give every `SyscallId` constructor an ' +
+      'invocation labels could not be read: `OperationId.label?` does not give every `OperationId` constructor an ' +
       'arm, or gives two operations one label. The API table is checked against them.'
     );
   }
@@ -541,7 +609,7 @@ function buildSiteData(codebaseMap, head, sourceDigest, work, sourceAnchors) {
     modules: metrics.modules,
     lines: formatNumber(metrics.lines),
     theorems: metrics.theorems,
-    syscalls: metrics.syscalls,
+    operations: metrics.operations,
     invocationLabels: metrics.invocationLabels,
     externs: metrics.externs,
     niSteps: metrics.niSteps,
@@ -728,16 +796,14 @@ async function githubJson(path) {
 }
 
 /**
- * One file out of an artifact the kernel CI uploaded at exactly `commitSha`:
- * `{ text, runId }`, or undefined when no run qualifies. A run qualifies when
- * it is a completed push or dispatch run at that commit (`ciRunCandidates`),
- * its job `job` passed (`ciJobSucceeded`), and it still carries an unexpired
- * artifact `artifact` (`liveArtifact`); the newest such run is read. Anything
- * wrong with what a qualifying run serves — too large, a failed download, not
- * exactly one entry of that name — fails rather than falls through to an
- * older run.
+ * The run and artifact the kernel CI uploaded at exactly `commitSha` for job
+ * `job`, or undefined when no run qualifies — asked of the API's listings
+ * alone, nothing downloaded. A run qualifies when it is a completed push or
+ * dispatch run at that commit (`ciRunCandidates`), its job `job` passed
+ * (`ciJobSucceeded`), and it still carries an unexpired artifact `artifact`
+ * (`liveArtifact`); the newest such run is the answer.
  */
-async function fetchCiArtifactEntry({ commitSha, job, artifact: name, entry, maxArchiveBytes, maxEntryBytes }) {
+async function findCiArtifact({ commitSha, job, artifact: name }) {
   const listing = await githubJson(
     `/repos/${REPO}/actions/workflows/${KERNEL_CI_WORKFLOW}/runs?head_sha=${commitSha}&status=completed&per_page=100`);
   for (const run of ciRunCandidates(listing.workflow_runs, commitSha)) {
@@ -745,61 +811,70 @@ async function fetchCiArtifactEntry({ commitSha, job, artifact: name, entry, max
     if (!ciJobSucceeded(jobs.jobs, job)) continue;
     const artifacts = await githubJson(`/repos/${REPO}/actions/runs/${run.id}/artifacts?name=${name}&per_page=100`);
     const artifact = liveArtifact(artifacts.artifacts, name);
-    if (!artifact) continue;
-    if (!(artifact.size_in_bytes <= maxArchiveBytes)) {
-      throw new Error(`${name} of run ${run.id} is ${artifact.size_in_bytes} bytes, past the ${maxArchiveBytes} this reads`);
-    }
-    // The API answers with a redirect to short-lived storage. The token goes
-    // to api.github.com only; the storage URL carries its own signature.
-    const redirect = await githubRequest(`/repos/${REPO}/actions/artifacts/${artifact.id}/zip`);
-    const location = redirect.headers.get('location');
-    if (redirect.status !== 302 || !location || !location.startsWith('https://')) {
-      throw new Error(`the download of ${name} (run ${run.id}) answered ${redirect.status} with no https redirect`);
-    }
-    const download = await fetch(location, { redirect: 'error', signal: AbortSignal.timeout(300_000) });
-    if (!download.ok) throw new Error(`the ${name} archive of run ${run.id} answered ${download.status}`);
-    const bytes = Buffer.from(await download.arrayBuffer());
-    if (bytes.length > maxArchiveBytes) throw new Error(`the ${name} archive is ${bytes.length} bytes`);
-
-    // Unpacked by the real tool, one named entry to stdout: nothing in the
-    // archive is written to disk under a name it chose.
-    const dir = await mkdtemp(join(tmpdir(), 'sele4n-artifact-'));
-    try {
-      const zip = join(dir, 'artifact.zip');
-      await writeFile(zip, bytes);
-      const found = artifactEntry(execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }), entry);
-      if (found.issue) throw new Error(`${name} of run ${run.id}: ${found.issue}`);
-      const text = execFileSync('unzip', ['-p', zip, found.entry], { encoding: 'utf8', maxBuffer: maxEntryBytes });
-      return { text, runId: run.id };
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    if (artifact) return { run, artifact };
   }
   return undefined;
 }
 
 /**
+ * One file out of the artifact `findCiArtifact` names: `{ text, runId }`, or
+ * undefined when no run qualifies. Anything wrong with what the qualifying run
+ * serves — too large, a failed download, not exactly one entry of that name —
+ * fails rather than falls through to an older run.
+ */
+async function fetchCiArtifactEntry({ commitSha, job, artifact: name, entry, maxArchiveBytes, maxEntryBytes }) {
+  const found = await findCiArtifact({ commitSha, job, artifact: name });
+  if (!found) return undefined;
+  const { run, artifact } = found;
+  if (!(artifact.size_in_bytes <= maxArchiveBytes)) {
+    throw new Error(`${name} of run ${run.id} is ${artifact.size_in_bytes} bytes, past the ${maxArchiveBytes} this reads`);
+  }
+  // The API answers with a redirect to short-lived storage. The token goes
+  // to api.github.com only; the storage URL carries its own signature.
+  const redirect = await githubRequest(`/repos/${REPO}/actions/artifacts/${artifact.id}/zip`);
+  const location = redirect.headers.get('location');
+  if (redirect.status !== 302 || !location || !location.startsWith('https://')) {
+    throw new Error(`the download of ${name} (run ${run.id}) answered ${redirect.status} with no https redirect`);
+  }
+  const download = await fetch(location, { redirect: 'error', signal: AbortSignal.timeout(300_000) });
+  if (!download.ok) throw new Error(`the ${name} archive of run ${run.id} answered ${download.status}`);
+  const bytes = Buffer.from(await download.arrayBuffer());
+  if (bytes.length > maxArchiveBytes) throw new Error(`the ${name} archive is ${bytes.length} bytes`);
+
+  // Unpacked by the real tool, one named entry to stdout: nothing in the
+  // archive is written to disk under a name it chose.
+  const dir = await mkdtemp(join(tmpdir(), 'sele4n-artifact-'));
+  try {
+    const zip = join(dir, 'artifact.zip');
+    await writeFile(zip, bytes);
+    const listed = artifactEntry(execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }), entry);
+    if (listed.issue) throw new Error(`${name} of run ${run.id}: ${listed.issue}`);
+    const text = execFileSync('unzip', ['-p', zip, listed.entry], { encoding: 'utf8', maxBuffer: maxEntryBytes });
+    return { text, runId: run.id };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
  * `kernel-image-report.json` from the kernel CI's image artifact at exactly
  * `commitSha`, with the run it came from. The snapshot describes one
- * revision, so an image built at any other commit is not its image: when no
- * successful run at that commit carries the artifact, the sync fails and
- * says so rather than quote another revision's size.
+ * revision, so an image built at any other commit is not its image: the
+ * report must name that commit. Called only for a commit
+ * `firstSnapshotCommit` chose, so a run that qualifies exists.
  */
 async function fetchKernelImageReport(commitSha) {
-  const found = await fetchCiArtifactEntry({
-    commitSha,
-    job: KERNEL_IMAGE_JOB,
-    artifact: KERNEL_IMAGE_ARTIFACT,
-    entry: KERNEL_IMAGE_REPORT,
-    maxArchiveBytes: KERNEL_IMAGE_MAX_BYTES,
-    maxEntryBytes: KERNEL_IMAGE_REPORT_MAX_BYTES
-  });
-  if (found) return { report: JSON.parse(found.text), runId: found.runId };
-  throw new Error(
-    `no ${KERNEL_CI_WORKFLOW} run at ${commitSha.slice(0, 7)} has a passing "${KERNEL_IMAGE_JOB}" job and its ${KERNEL_IMAGE_ARTIFACT}, ` +
-    `so the kernel's image size at the snapshot's commit is unknown. That commit needs a push or workflow_dispatch run of ` +
-    `the kernel's CI (a pull_request run builds a merge commit), and its artifact expires after 90 days.`
-  );
+  const found = await fetchCiArtifactEntry({ commitSha, ...KERNEL_IMAGE_SPEC });
+  if (!found) throw new Error(`${KERNEL_IMAGE_ARTIFACT} at ${commitSha.slice(0, 7)} was listed and is gone`);
+  const report = JSON.parse(found.text);
+  // The report names the commit it was built from, and writes it only when the
+  // archive's tree is that commit's. The run was chosen by its head SHA; this
+  // holds the report itself to the same commit, so an artifact uploaded by a
+  // run of one commit can never be quoted for another.
+  if (report.commit !== commitSha) {
+    throw new Error(`${KERNEL_IMAGE_REPORT} of run ${found.runId} was built from ${report.commit ?? 'an unnamed commit'}, not the snapshot's ${commitSha}`);
+  }
+  return { report, runId: found.runId };
 }
 
 // ── Kernel size ────────────────────────────────────────────────────────────
@@ -809,22 +884,17 @@ async function fetchKernelImageReport(commitSha) {
  * Lean the report names when it names any, and the Rust and assembly of the
  * crates the kernel binary is built from.
  */
-async function buildKernelSize(work, head, rust) {
-  if (process.env.SELE4N_KERNEL_IMAGE === 'skip') {
+async function buildKernelSize(work, head, rust, imageReport) {
+  if (!IMAGE_REQUIRED) {
     // Development only, where the artifact's storage host is unreachable: the
     // snapshot is written without its kernel block, which validate-data.mjs
     // refuses, so a run like this can never be published.
     console.warn('⚠️  SELE4N_KERNEL_IMAGE=skip: the kernel block is left out; this snapshot cannot pass validation.');
     return undefined;
   }
-  const { report, runId } = await fetchKernelImageReport(head.commitSha);
-  // The report names the commit it was built from, and writes it only when the
-  // archive's tree is that commit's. The run was chosen by its head SHA; this
-  // holds the report itself to the same commit, so an artifact uploaded by a
-  // run of one commit can never be quoted for another.
-  if (report.commit !== head.commitSha) {
-    throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} was built from ${report.commit ?? 'an unnamed commit'}, not the snapshot's ${head.commitSha}`);
-  }
+  // The report `snapshotAt` read and held to this commit when it chose it:
+  // the commit that was checked is the commit that is quoted.
+  const { report, runId } = imageReport;
   const image = kernelImageFacts(report);
   if (image.issues.length) {
     throw new Error(`${KERNEL_IMAGE_REPORT} of run ${runId} cannot be quoted:\n  ${image.issues.join('\n  ')}`);
@@ -865,7 +935,7 @@ async function buildKernelSize(work, head, rust) {
 
 // ── Run ────────────────────────────────────────────────────────────────────
 
-const { work, codebaseMap, head, sourceDigest, mapOrigin, walkedBack } = await acquire();
+const { work, codebaseMap, head, sourceDigest, mapOrigin, imageReport, walkedBack } = await acquire();
 
 try {
   for (const note of canonicalCrossChecks(codebaseMap, {
@@ -877,8 +947,8 @@ try {
   const sourceAnchors = await buildSourceAnchors(work);
   const siteData = buildSiteData(codebaseMap, head, sourceDigest, work, sourceAnchors);
   const mapData = buildMapData(codebaseMap, head, sourceDigest, work);
-  assertSyscallWrapperCoverage(codebaseMap, work, mapData.rust, siteData.syscalls);
-  const kernel = await buildKernelSize(work, head, mapData.rust);
+  assertOperationWrapperCoverage(codebaseMap, work, mapData.rust, siteData.operations);
+  const kernel = await buildKernelSize(work, head, mapData.rust, imageReport);
   if (kernel) siteData.kernel = kernel;
   // The call graph ships as a file of its own, loaded by the declaration view
   // on first use; it carries the snapshot's provenance so the two cannot drift.

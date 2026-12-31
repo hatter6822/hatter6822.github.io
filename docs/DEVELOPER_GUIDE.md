@@ -324,8 +324,12 @@ completed push or dispatch run at exactly the checkout's commit whose Tier 0
 job passed, read through `fetchCiArtifactEntry()` (the image report's path,
 shared; the choices are in `scripts/lib/kernel-ci.mjs`). A commit that still
 carries `docs/codebase_map.json` in its tree is read from the tree instead.
-Unpinned, when `main`'s head has no readable map yet, the sync walks back at
-most 20 first-parent commits to the newest that has one and warns.
+A commit is a snapshot only when its image report (`rpi5-kernel-image`) can be
+read as well; `snapshotAt()` reads the two together and hands the report on to
+the kernel-size step. Unpinned, when `main`'s head lacks either, the sync walks
+back at most 20 first-parent commits to the newest that has both
+(`firstSnapshotCommit`) and warns, naming what each commit it passed over
+lacked; a pinned commit that lacks one fails, naming it.
 
 **Verification first.** `source_sync.source_digest` — a sha256 over the
 artifact's declared source scope — is recomputed over the checkout before
@@ -476,7 +480,7 @@ Pure validation utilities for site/map payload objects. Centralizes schema check
 The Node side of trace schema v5 (also exporting `checkProofCoverage` and `transitionRoots`, the call-graph check on which theorems cover which transitions), shared by `validate-traces.mjs`, `sync-upstream.mjs` and the Simulator tests. It evaluates `assets/js/trace-engine.js` — the same file the page runs — with `new Function`, re-exports its constants (`SCHEMA_VERSION`, `OPS`, `EVENT_OPS`, `PATH_STAGES`, `RIGHTS`, `REGISTERS`, …) and `scenarioStates`/`reconstructState`, and adds `validateTraceDataObject`: the catalogues, every reference's shape, step outcomes and registers, the path rules (stages in order, exactly one `fail` matching the outcome's error on a refusal, `skip` after it), then a fold of every scenario that recomputes each decision the trace records (the caller is current, `resolveCap`, the required right, `flowsTo`, `selectOnCore`, `capAttenuates`) and runs `checkState` after every step.
 
 ### `scripts/lib/trace-anchors.mjs`
-Grounds every name the Simulator shows in the pinned kernel checkout. `collectTraceRefs` finds every `{ name, module }` reference (property theorems, invariant predicate/preservedBy/runtimeCheck, step `sourceRefs`, `path[].ref`); `anchorTraceRefs` resolves each in its module's own file — qualified name first, then the last segment, comments stripped — and stamps `path` and `line`, returning what it could not place rather than guessing; `checkTraceKernelFacts` checks each `syscall.id` against `inductive SyscallId` (`SeLe4n/Model/Object/Types.lean`), each `requiredRight` against the `syscallRequiredRight` arm (`SeLe4n/Kernel/API.lean`) and each error against `KernelError` (`SeLe4n/Model/KernelError.lean`); `groundTrace` runs both and records `sourceRef`, `kernelCommit` and `kernelVersion`. Called by `sync-upstream.mjs`'s `writeTraces`, which refuses to write the snapshot on any issue. Reuses `declarationLine` from `source-anchors.mjs`, so a trace reference and a landing-page deep link resolve by the same rule.
+Grounds every name the Simulator shows in the pinned kernel checkout. `collectTraceRefs` finds every `{ name, module }` reference (property theorems, invariant predicate/preservedBy/runtimeCheck, step `sourceRefs`, `path[].ref`); `anchorTraceRefs` resolves each in its module's own file — qualified name first, then the last segment, comments stripped — and stamps `path` and `line`, returning what it could not place rather than guessing; `checkTraceKernelFacts` checks each `syscall.id` against `inductive OperationId` (`SeLe4n/Model/Object/Types.lean`), each `requiredRight` against the `operationRequiredRight` arm (`SeLe4n/Kernel/API.lean`) and each error against `KernelError` (`SeLe4n/Model/KernelError.lean`); `groundTrace` runs both and records `sourceRef`, `kernelCommit` and `kernelVersion`. Called by `sync-upstream.mjs`'s `writeTraces`, which refuses to write the snapshot on any issue. Reuses `declarationLine` from `source-anchors.mjs`, so a trace reference and a landing-page deep link resolve by the same rule.
 
 ### `scripts/lib/static-values.mjs`
 The `data/site-data.json` → `index.html` + `locales/*.json` static-fallback mapping used by `scripts/apply-static-values.mjs` and the weekly sync workflow. Single source of truth for which spans are rewritten, and for how a value renders: counts are comma-grouped here exactly as `assets/js/site.js` groups them on hydration, so the figure does not visibly rewrite itself on load.

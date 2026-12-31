@@ -179,7 +179,7 @@ the second is the initial state. The summary line says which.
 
 ### 3.4 Inspector
 
-1. **Kernel path** (syscall steps): the operation (`SyscallId`), x7 with the seL4 syscall it
+1. **Kernel path** (syscall steps): the operation (`OperationId`), x7 with the seL4 syscall it
    carries, the required right where there is one, and the
    stage strip over `step.path` with each stage's grounded source link.
 2. **State changes**: the ops in order (event-only ops marked) and a field-level
@@ -322,7 +322,7 @@ outcome, guarantees, sourceRefs, delta: { ops } }`. `kind` is one of `boot`, `sy
 length, extraCaps, label } (x1), args: [{ reg, name, value }] (x2–x5), replyCap? (x6),
 ipcBuffer?, extraCaps?, requiredRight? }`.
 
-- `id` is the **operation** (a `SyscallId` constructor). It is not on the wire: since
+- `id` is the **operation** (a `OperationId` constructor). It is not on the wire: since
   WS-SX SX7 (kernel 0.37.33) x7 carries one of seL4-MCS's eleven syscalls, named by
   `trap` (`call`, `replyRecv`, `nbSendRecv`, `nbSendWait`, `send`, `nbSend`, `recv`,
   `nbRecv`, `wait`, `nbWait`, `yield`), and `number` is its `Syscall.number` (1–11;
@@ -331,7 +331,7 @@ ipcBuffer?, extraCaps?, requiredRight? }`.
   `Syscall.selectOperation`): Call, Send or NBSend on an endpoint is IPC, on a
   notification a signal, on a reply capability a reply; with no capability it is the
   syscall's own IPC operation, whose gate then refuses; any other type is decoded by
-  the label (`SyscallId.label?`, seL4's `invocation_label`). The receiving syscalls wait
+  the label (`OperationId.label?`, seL4's `invocation_label`). The receiving syscalls wait
   on a notification and receive on anything else; `replyRecv` on an endpoint is the
   fused reply-receive.
 - `msgInfo.label` must be the operation's invocation label where one selects it
@@ -339,7 +339,7 @@ ipcBuffer?, extraCaps?, requiredRight? }`.
 - `replyCap` is the reply capability's address in x6, present exactly on a receive or
   reply-receive whose syscall may name one (`recv`, `nbRecv`, `replyRecv`,
   `nbSendRecv`; `receiveReplyAddr?`). A Wait names none.
-- `requiredRight` is absent where `syscallRequiredRight` is `none` (the untyped retype,
+- `requiredRight` is absent where `operationRequiredRight` is `none` (the untyped retype,
   Page_Map, Page_Unmap, the scheduling-context bind, the yield); such a step has no
   `rights` stage.
 
@@ -401,15 +401,15 @@ and third on the bundle and cross-checks every stamped line against `map-data.js
 | Decision | Engine function | Lean |
 |----------|-----------------|------|
 | the caller is current on its core | — | `dispatchSyscallChecked` (`illegalState` otherwise) |
-| which operation the trap selects | `selectOperation`, `invocationLabel` | `Syscall.selectOperation`, `SyscallId.label?` |
+| which operation the trap selects | `selectOperation`, `invocationLabel` | `Syscall.selectOperation`, `OperationId.label?` |
 | whether x6 names a reply capability | `receiveCanReply` | `receiveReplyAddr?` |
 | where x0 resolves, or the lookup fault that stops it | `resolveCapSlot`, `resolveAddressBits` | `lookupSlot`, `resolveAddressBits` |
-| an empty slot is `invalidCapability`, after the extra capabilities | `resolveCap` | `syscallResolveCap`, `syscallInvokeTyped` |
-| the extra capabilities an invocation names | `lookupExtraCaps`, `receivesOnCap` | `lookupExtraCaps`, `syscallReceivesOnCap` |
-| the type gate | `targetAccepted` | `syscallTargetAccepted` |
-| the right, and the error without it | `capHasRight`, `missingRightError` | `syscallRequiredRight`, `syscallMissingRightError` |
+| an empty slot is `invalidCapability`, after the extra capabilities | `resolveCap` | `syscallResolveCap`, `operationInvokeTyped` |
+| the extra capabilities an invocation names | `lookupExtraCaps`, `receivesOnCap` | `lookupExtraCaps`, `operationReceivesOnCap` |
+| the type gate | `targetAccepted` | `operationTargetAccepted` |
+| the right, and the error without it | `capHasRight`, `missingRightError` | `operationRequiredRight`, `operationMissingRightError` |
 | a short message | `truncationMinimum` | `requireMessageLength` |
-| words past x5 | `readsOverflow` | `syscallReadsOverflow` |
+| words past x5 | `readsOverflow` | `operationReadsOverflow` |
 | whether the arm gates the flow, and what a denial answers | `flowGated`, `flowDeniedError` | the arms of `dispatchSyscallChecked` |
 | a flow check's answer, one way or two | `flowsTo`, `flowGateTwoWay`, `flowGateAdmits` | `securityFlowsTo`, `twoWayLabelGate` |
 | every dispatch | `selectOnCore` | `chooseThreadEffectiveOnCore`, `parkUnfundedHeadOnCore` |
@@ -481,7 +481,7 @@ The rest of WS-SX through `be56795` (0.37.113) moved it again (schema v5):
   The reply capability travels in x6. An error is answered only to a Call; a refused
   Send resumes with its registers (`SyscallOutcome.resumes`), which is why the refused
   sends in the fixtures change nothing visible to the sender.
-- **Rights where seL4 checks them.** `syscallRequiredRight` is `Option AccessRight`;
+- **Rights where seL4 checks them.** `operationRequiredRight` is `Option AccessRight`;
   `none` for the retype, Page_Map, Page_Unmap, the scheduling-context bind and the yield.
 - **No reset invocation.** A carve through a capability whose slot has no derivation
   child starts at 0 (`retypeFreeIndex`, `retypeResetAdmitted`): seL4 resets an untyped
@@ -492,8 +492,31 @@ The rest of WS-SX through `be56795` (0.37.113) moved it again (schema v5):
   reply-receive), the notification wait and bind, and the label gates in front of the
   scheduling-context bind and the ASID-pool assign admit only equal labels
   (`twoWayLabelGate`, `securityFlowsTo` both ways, `twoWayLabelGate_iff_eq`). A signal,
-  a reply and the CNode operations still ask one way. `FLOW_GATED` is
-  thirteen syscalls since kernel 0.37.198 deleted the service registry's three arms.
+  a reply and the CNode operations still ask one way. `FLOW_GATED` was
+  thirteen operations once kernel 0.37.198 deleted the service registry's three arms.
+- **Eight more label gates (0.38.24–25).** `dispatchCapabilityOnlyChecked` gates
+  eight more capability-only operations under one rule: a call is gated in every
+  direction in which it moves contents or writes state, and is refused `flowDenied`
+  before any read of its target, any write and any reschedule. `FLOW_GATED` is
+  twenty-one operations. Each maps to `null` in `POLICY_GATED_OPERATIONS`; none is a
+  `.policyGated` entry. No scenario runs any of them yet.
+
+  | Gate | Admits | Operations | Flows | Where in the arm |
+  |---|---|---|---|---|
+  | `tcbRegistersLabelGate` | `tcbReadRegistersLabelAdmits` | `tcbReadRegisters` | target thread ↔ caller (`twoWayLabelGate`) | after the argument decode |
+  | `tcbRegistersLabelGate` | `tcbRegistersLabelAdmits` | `tcbWriteRegisters` | caller → target thread | after the argument decode |
+  | `tcbRegistersLabelGate` | `tcbCopyRegistersLabelAdmits` | `tcbCopyRegisters` | caller → source, caller → destination, source → destination, whatever the flags | after the source capability resolves |
+  | `objectReadWriteLabelGate` | `objectReadWriteLabelAdmits` | `schedContextConsumed`, `schedContextYieldTo` | scheduling context ↔ caller (`twoWayLabelGate`) | first |
+  | `objectReadLabelGate` | `objectReadLabelAdmits` | `pageGetAddress`, `untypedDescribe` | object → caller | first |
+  | `objectReadLabelGateAfter` | `objectReadLabelAdmits` | `cnodeSlotOccupied` | CNode → caller | after the argument decode |
+
+  `objectLabelGate` is the one arm Consumed, YieldTo and GetAddress share: it picks
+  `objectReadLabelGate` for GetAddress and `objectReadWriteLabelGate` for the other two.
+  The engine's `TWO_WAY_GATED` adds the register read, Consumed and YieldTo; a
+  `tcbCopyRegisters` step's `flow` stage records three one-way `flowCheck`s
+  (`flowChecksAsked`); a refused copy records them up to the denied one, which is
+  the last, and the stage passes only when every recorded check allowed
+  (`flowCheckCountIssues` in `trace-analysis.mjs`).
 - **ASID pools.** `asidControlMakePool` (label 53, on an ASID-control capability) and
   `asidPoolAssign` (label 54, on an ASID-pool capability) are new operations with new
   capability kinds; no scenario runs them yet.
@@ -507,12 +530,12 @@ After the initial state and after every step `E.checkState` must report nothing,
 every check it can report must have a catalogue entry.
 
 **Grounding** (`trace-anchors.mjs`, in the digest-verified checkout): every `{ name,
-module }` resolves to a line; each operation is a `SyscallId` constructor, its trap a
+module }` resolves to a line; each operation is a `OperationId` constructor, its trap a
 `Syscall` constructor and its x7 that syscall's `Syscall.number`, its label the
-operation's `SyscallId.label?` where one selects it, its `requiredRight` the
-`syscallRequiredRight` arm (absent where that is `none`), each error a `KernelError`;
+operation's `OperationId.label?` where one selects it, its `requiredRight` the
+`operationRequiredRight` arm (absent where that is `none`), each error a `KernelError`;
 the engine's `SEL4_SYSCALLS` and `INVOCATION_LABEL` are compared with `Syscall.number`
-and `SyscallId.label?` entry for entry; and the engine's gate tables are compared with the kernel's, entry for
+and `OperationId.label?` entry for entry; and the engine's gate tables are compared with the kernel's, entry for
 entry (`checkEngineTables`).
 
 The flow table is grounded twice, against two things the kernel writes independently:
@@ -525,9 +548,11 @@ The flow table is grounded twice, against two things the kernel writes independe
 - **The enforcement boundary.** `enforcementBoundary` (`InformationFlow/Enforcement/
   Wrappers.lean`) classifies every operation, and its `.policyGated` entries must be
   the operations `POLICY_GATED_OPERATIONS` names for the gated syscalls and the two
-  declassifications, no more and no fewer. The scheduling-context bind and the ASID-pool
-  assign map to `null`: their gates are label gates in front of capability-only
-  operations (`schedContextBindLabelGate`, `asidPoolAssignLabelGate`), not
+  declassifications, no more and no fewer. The scheduling-context bind, the ASID-pool
+  assign and the eight operations above map to `null`: their gates are label gates in
+  front of capability-only operations (`schedContextBindLabelGate`,
+  `asidPoolAssignLabelGate`, `tcbRegistersLabelGate`, `objectReadWriteLabelGate`,
+  `objectReadLabelGate`, `objectReadLabelGateAfter`), not
   `.policyGated` entries.
 
 What this does **not** establish: that each arm calls its wrapper with the right pair
