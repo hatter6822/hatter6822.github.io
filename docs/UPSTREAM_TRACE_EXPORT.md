@@ -35,7 +35,7 @@ page's source badge reads **"kernel export · vX"** with zero website code chang
 validates the document (`validateTraceDataObject`), then grounds it at the same commit
 the code map is generated from (`groundTrace` in `scripts/lib/trace-anchors.mjs`): every
 declaration reference must resolve in its module's file, every syscall must be a
-`SyscallId` constructor, every required right must match `syscallRequiredRight`, every
+`OperationId` constructor, every required right must match `operationRequiredRight`, every
 error must be a `KernelError` constructor. Any issue and the sync refuses to write the
 snapshot. So an exporter that drifts from the kernel it ships with fails the website's
 sync loudly instead of publishing a wrong claim.
@@ -150,12 +150,12 @@ Every step carries an `outcome`: `{ "status": "ok" }`, or `{ "status": "error",
 
 A syscall step also carries `syscall` and, ideally, `path`:
 
-- `syscall.id` — the operation, a `SyscallId` constructor
+- `syscall.id` — the operation, a `OperationId` constructor
   (`SeLe4n/Model/Object/Types.lean`); the validator recomputes it with
   `Syscall.selectOperation`;
 - `syscall.trap` and `syscall.number` — the seL4-MCS syscall x7 carries (a `Syscall`
   constructor) and its `Syscall.number`, checked by the sync;
-- `syscall.requiredRight` — the right `syscallRequiredRight` assigns it
+- `syscall.requiredRight` — the right `operationRequiredRight` assigns it
   (`SeLe4n/Kernel/API.lean`), omitted where that is `none`;
 - `syscall.replyCap` — x6, on a receive whose syscall may name a reply capability;
 - `syscall.capPtr` — x0, the CPtr the lookup resolves; the validator walks it through
@@ -362,11 +362,11 @@ Typical refusals, and what they mean:
 |--------------|-------|
 | `… failed validation; refusing to write the snapshot` | Schema v3 violated — e.g. a refused step with a mutating op, a path with two `fail` stages, an unknown op such as a v2 `rqInsert`, a dispatch the selection rule would not make, or a state an invariant mirror rejects. |
 | `x7 = -<n>, but Syscall.number .<trap> = <m>` | The syscall number disagrees with the kernel's encoding. |
-| `<id> is selected by invocation label <n> (SyscallId.label?)` | x1's label is not the one that selects the operation. |
+| `<id> is selected by invocation label <n> (OperationId.label?)` | x1's label is not the one that selects the operation. |
 | `<trap> on a(n) <kind> capability with label <n> selects <op> (Syscall.selectOperation), not <id>` | The trap, the capability's type and the label select another operation than `syscall.id`. |
 | `<where>: <name> in <module>` under "names kernel facts this checkout does not have" | A reference's declaration is not in that module's file at the exported commit (renamed, moved, or the module named instead of the declaration). |
-| `syscall "<id>" is not a SyscallId constructor` | The exporter spelled the syscall differently from the kernel. |
-| `<id> requires "<right>" per syscallRequiredRight, the trace says "<other>"` | `requiredRight` disagrees with the kernel's table. |
+| `syscall "<id>" is not a OperationId constructor` | The exporter spelled the syscall differently from the kernel. |
+| `<id> requires "<right>" per operationRequiredRight, the trace says "<other>"` | `requiredRight` disagrees with the kernel's table. |
 | `"<error>" is not a KernelError constructor` | An outcome or path error is not the kernel's spelling. |
 
 ## 6. Honest caveats

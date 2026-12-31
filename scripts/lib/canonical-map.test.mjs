@@ -500,14 +500,14 @@ test('nonInterferenceCoverage pairs every step with its own proof', () => {
       { module: 'M.PerCore', path: 'M/PerCore.lean', declarations: [
         { kind: 'theorem', name: 'nonInterference_perCore_schedule' },
         // The `High` variant of a step is covered by the base-named theorem.
-        { kind: 'theorem', name: 'nonInterference_perCore_endpointSendDual' }
+        { kind: 'theorem', name: 'nonInterference_perCore_endpointSend' }
       ] }
     ]
   };
   const source = [
     'inductive NonInterferenceStep where',
     '  | schedule',
-    '  | endpointSendDualHigh'
+    '  | endpointSendHigh'
   ].join('\n');
 
   assert.deepEqual(
@@ -626,21 +626,21 @@ test('syscallInvocationLabels reads the label that selects every labelled operat
   // yield take none. The labels are sparse, so the count cannot describe them.
   const map = {
     modules: [{ name: 'SeLe4n.Model.Object.Types', path: 'SeLe4n/Model/Object/Types.lean',
-      declarations: [{ kind: 'inductive', name: 'SyscallId', line: 1 }] }]
+      declarations: [{ kind: 'inductive', name: 'OperationId', line: 1 }] }]
   };
   const source = [
-    'inductive SyscallId where',
+    'inductive OperationId where',
     '  | send',
     '  | untypedRetype',
     '  | cspaceMint',
     '  deriving Repr',
     '',
-    'namespace SyscallId',
-    'def label? : SyscallId → Option Nat',
+    'namespace OperationId',
+    'def label? : OperationId → Option Nat',
     '  | .send => none',
     '  | .untypedRetype => some 1',
     '  | .cspaceMint => some 22',
-    'end SyscallId'
+    'end OperationId'
   ].join('\n');
   assert.deepEqual(syscallInvocationLabels(map, () => source), [1, 22]);
 

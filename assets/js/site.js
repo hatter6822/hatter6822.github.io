@@ -158,7 +158,7 @@
     update("modules", data.modules);
     update("lines", data.lines);
     update("theorems", data.theorems);
-    update("syscalls", data.syscalls);
+    update("operations", data.operations);
     update("externs", data.externs);
     update("ni-steps", data.niSteps);
     update("ni-cross-core", data.niCrossCore);
@@ -213,7 +213,7 @@
       modules: data.modules,
       lines: data.lines,
       theorems: data.theorems,
-      syscalls: data.syscalls,
+      operations: data.operations,
       externs: data.externs,
       niSteps: data.niSteps,
       niCrossCore: data.niCrossCore,

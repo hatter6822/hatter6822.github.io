@@ -17,7 +17,7 @@
  *     CSpace (`resolveCapAddress`), the rights check against the capability it
  *     finds (`syscallLookupCap`), and each recorded flow check against the
  *     labels (`securityFlowsTo`). A step whose path says otherwise fails.
- *     The type gate between them (`syscallTargetAccepted`) and the arm's
+ *     The type gate between them (`operationTargetAccepted`) and the arm's
  *     length check (`truncationMinimum`) are recomputed the same way.
  *   - **The scheduler's choice is recomputed.** Every `dispatch` op must name
  *     the thread `chooseBestInBucketEffective` picks from the state at that
@@ -276,7 +276,7 @@ function validateSyscallShape(step, stp, errors) {
   // A labelled operation is selected by its label; an IPC operation's label
   // is the sender's own data.
   const label = engine.invocationLabel(call.id);
-  if (label !== null && isObject(mi) && mi.label !== label) errors.push(`${stp}.syscall.msgInfo.label must be ${label}, the invocation label that selects ${call.id} (SyscallId.label?)`);
+  if (label !== null && isObject(mi) && mi.label !== label) errors.push(`${stp}.syscall.msgInfo.label must be ${label}, the invocation label that selects ${call.id} (OperationId.label?)`);
   /* seL4-MCS's receive reads its reply capability from x6 (`replyRegister`)
      exactly when it receives with `canReply`; a Wait passes none. */
   const wantsReply = (call.id === 'receive' || call.id === 'replyRecv') && engine.receiveCanReply(trap);
@@ -284,7 +284,7 @@ function validateSyscallShape(step, stp, errors) {
   if (!wantsReply && call.replyCap !== undefined) errors.push(`${stp}.syscall.replyCap: a ${call.id} reads no reply capability from x6`);
   // The yield invokes no capability (`dispatchSyscallChecked` answers it
   // before any lookup); every other syscall runs lookup and type, and rights
-  // where `syscallRequiredRight` names one (seL4 checks none for a retype, a
+  // where `operationRequiredRight` names one (seL4 checks none for a retype, a
   // Page_Map, a Page_Unmap or a scheduling-context bind).
   const stages = (step.path || []).filter(isObject).map((s) => s.stage);
   const want = call.id === 'yield' ? [] : ['lookup', 'type'];
@@ -296,7 +296,7 @@ function validateSyscallShape(step, stp, errors) {
   if (!stages.includes('decode')) errors.push(`${stp}.path must have a decode stage`);
   if (call.ipcBuffer !== undefined) {
     if (!Array.isArray(call.ipcBuffer) || call.ipcBuffer.some((w) => !isObject(w) || !isString(w.name) || !w.name || !isNonNegInt(w.value))) errors.push(`${stp}.syscall.ipcBuffer must list { name, value } message words past x5`);
-    else if (!engine.readsOverflow(call.id)) errors.push(`${stp}.syscall.ipcBuffer: ${call.id} reads no message word past x5 (syscallReadsOverflow)`);
+    else if (!engine.readsOverflow(call.id)) errors.push(`${stp}.syscall.ipcBuffer: ${call.id} reads no message word past x5 (operationReadsOverflow)`);
   }
   if (isObject(mi) && Array.isArray(call.args)) {
     const inline = Math.min(mi.length, REGISTERS.msgRegs.length);
@@ -307,7 +307,7 @@ function validateSyscallShape(step, stp, errors) {
   }
   if (call.extraCaps !== undefined) {
     if (!Array.isArray(call.extraCaps) || call.extraCaps.some((c) => !isNonNegInt(c))) errors.push(`${stp}.syscall.extraCaps must list the capability addresses the caller names`);
-    else if (call.extraCaps.length && (engine.receivesOnCap(call.id) || call.id === 'yield')) errors.push(`${stp}.syscall.extraCaps: ${call.id} looks no extra capability up (syscallExtraCapCount)`);
+    else if (call.extraCaps.length && (engine.receivesOnCap(call.id) || call.id === 'yield')) errors.push(`${stp}.syscall.extraCaps: ${call.id} looks no extra capability up (operationExtraCapCount)`);
   }
   if (isObject(mi) && (Array.isArray(call.extraCaps) ? call.extraCaps.length : 0) !== mi.extraCaps) errors.push(`${stp}.syscall.extraCaps must list msgInfo.extraCaps (${mi.extraCaps}) addresses`);
   if (call.requiredRight !== undefined && RIGHTS.indexOf(call.requiredRight) === -1) errors.push(`${stp}.syscall.requiredRight must be one of ${RIGHTS.join(', ')}`);
@@ -357,7 +357,7 @@ function checkSyscallGates(step, pre, stp, errors) {
   }
   const lookup = stageOf(step, 'lookup');
   if (!lookup || lookup.result === 'skip') return;
-  /* `syscallInvokeTyped`, in seL4's order: resolve x0 (`lookupCapAndSlot`),
+  /* `operationInvokeTyped`, in seL4's order: resolve x0 (`lookupCapAndSlot`),
      look the extra capabilities up (`lookupExtraCaps`), and only then refuse
      an empty slot. A failed walk is `failedLookup`, whichever lookup it was. */
   const walk = engine.resolveCapSlot(pre, step.actor, call.capPtr);
@@ -373,13 +373,13 @@ function checkSyscallGates(step, pre, stp, errors) {
   }
   const r = { slot: walk.slot, cap: walk.cap, levels: walk.levels, extraCaps: extra.caps };
   if (lookup.result === 'fail') { errors.push(`${stp}: x0 = ${call.capPtr} resolves to ${r.slot} and every extra capability resolves, but the lookup stage says fail`); return; }
-  // `syscallTargetAccepted`: the capability's type, before any right.
+  // `operationTargetAccepted`: the capability's type, before any right.
   const type = stageOf(step, 'type');
   if (!type || type.result === 'skip') return;
   const accepted = engine.targetAccepted(call.id, r.cap);
   if (accepted && type.result === 'fail') errors.push(`${stp}: ${r.slot} holds a ${r.cap.kind} capability, which ${call.id} accepts, but the type stage says fail`);
   if (!accepted) {
-    if (type.result !== 'fail') errors.push(`${stp}: ${r.slot} holds a ${r.cap.kind} capability, which ${call.id} does not invoke (syscallTargetAccepted), but the type stage says ${type.result}`);
+    if (type.result !== 'fail') errors.push(`${stp}: ${r.slot} holds a ${r.cap.kind} capability, which ${call.id} does not invoke (operationTargetAccepted), but the type stage says ${type.result}`);
     else if (step.outcome && step.outcome.error !== 'invalidCapability') errors.push(`${stp}: a capability of the wrong type is refused with invalidCapability, not ${step.outcome.error}`);
     return;
   }
@@ -388,10 +388,10 @@ function checkSyscallGates(step, pre, stp, errors) {
   const has = rights ? engine.capHasRight(r.cap, call.requiredRight) : true;
   if (rights && has && rights.result === 'fail') errors.push(`${stp}: the capability in ${r.slot} carries ${call.requiredRight}, but the rights stage says fail`);
   if (rights && !has && rights.result !== 'fail') errors.push(`${stp}: the capability in ${r.slot} lacks ${call.requiredRight}, but the rights stage says ${rights.result}`);
-  // `syscallMissingRightError`: an IPC syscall answers a missing right as an
+  // `operationMissingRightError`: an IPC syscall answers a missing right as an
   // invalid capability, every other syscall as illegal authority.
   const missing = engine.missingRightError(call.id);
-  if (!has && step.outcome && step.outcome.error !== missing) errors.push(`${stp}: ${call.id} without ${call.requiredRight} is refused with ${missing} (syscallMissingRightError), not ${step.outcome.error}`);
+  if (!has && step.outcome && step.outcome.error !== missing) errors.push(`${stp}: ${call.id} without ${call.requiredRight} is refused with ${missing} (operationMissingRightError), not ${step.outcome.error}`);
   if (!has) return;
   // `requireMessageLength`: the arm's decode refuses a short message before
   // it reads a word of it.

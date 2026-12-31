@@ -2,7 +2,7 @@
 
 Thanks for improving the seLe4n website.
 
-> Current release target: **0.39.4**
+> Current release target: **0.39.5**
 
 ## Repository principles
 
@@ -106,7 +106,7 @@ enforcement-boundary sizes, the non-interference step coverage — are counted
 off the digest-verified Lean sources.
 
 A table that enumerates something the snapshot counts is held to the count:
-the API Surface table must list each of the `syscalls` operations once (a
+the API Surface table must list each of the `operations` once (a
 `<code data-op>` entry) and each invocation label in
 `site-data.json#invocationLabels` once (`static-values.test.mjs`), because it
 once stopped at ID 34 under a lead that said "All 41". Operations carry labels,

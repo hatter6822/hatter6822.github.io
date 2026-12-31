@@ -537,7 +537,7 @@ test('a missing right is an invalid capability on the IPC syscalls and illegal a
   const bad = scenario(mutated, 'capability-gate').steps[1];
   bad.outcome.error = 'illegalAuthority';
   bad.path.find((p) => p.stage === 'rights').error = 'illegalAuthority';
-  assert.ok(validateTraceDataObject(mutated).some((e) => /syscallMissingRightError/.test(e)));
+  assert.ok(validateTraceDataObject(mutated).some((e) => /operationMissingRightError/.test(e)));
 });
 
 test('capDelete splices children up to the parent; capRevoke keeps the capability and empties its subtree', () => {
@@ -705,12 +705,12 @@ const DEMO_SOURCES = {
   'SeLe4n/Model/Object/Types.lean': [
     'inductive Syscall where', '  | call', '  | send', '  deriving Repr', '',
     'namespace Syscall', 'def number : Syscall → Nat', '  | .call => 1', '  | .send => 5', 'end Syscall', '',
-    'inductive SyscallId where', '  | send', '  | receive', '  | cspaceMint', '  deriving Repr', '',
-    'namespace SyscallId', 'def toNat : SyscallId → Nat', '  | .send => 0', '  | .receive => 1', '  | .cspaceMint => 2', '',
-    'def label? : SyscallId → Option Nat', '  | .send => none', '  | .receive => none', '  | .cspaceMint => some 22', '', 'end SyscallId'
+    'inductive OperationId where', '  | send', '  | receive', '  | cspaceMint', '  deriving Repr', '',
+    'namespace OperationId', 'def toNat : OperationId → Nat', '  | .send => 0', '  | .receive => 1', '  | .cspaceMint => 2', '',
+    'def label? : OperationId → Option Nat', '  | .send => none', '  | .receive => none', '  | .cspaceMint => some 22', '', 'end OperationId'
   ].join('\n'),
   'SeLe4n/Model/KernelError.lean': 'inductive KernelError where\n  | illegalAuthority\n  | invalidCapability\n  deriving Repr\n',
-  'SeLe4n/Kernel/API.lean': 'def syscallRequiredRight : SyscallId → Option AccessRight\n  | .send => some .write\n  | .receive => some .read\n  | .cspaceMint => none\n\ndef other := 0\n'
+  'SeLe4n/Kernel/API.lean': 'def operationRequiredRight : OperationId → Option AccessRight\n  | .send => some .write\n  | .receive => some .read\n  | .cspaceMint => none\n\ndef other := 0\n'
 };
 const readDemo = (path) => DEMO_SOURCES[path];
 
@@ -764,7 +764,7 @@ test('checkTraceKernelFacts rejects an unknown syscall, a wrong trap or x7, a wr
   assert.ok(issues.some((m) => m.includes('cspaceMint is selected by invocation label 22')));
   assert.ok(issues.some((m) => m.includes('cspaceMint requires no right')));
   assert.ok(issues.some((m) => m.includes('trap "recv" is not a Syscall constructor')));
-  assert.ok(issues.some((m) => m.includes('"declassifyStore" is not a SyscallId constructor')));
+  assert.ok(issues.some((m) => m.includes('"declassifyStore" is not a OperationId constructor')));
   assert.ok(issues.some((m) => m.includes('"noSuchError" is not a KernelError constructor')));
   assert.ok(checkTraceKernelFacts(anchorDoc(), () => undefined).length >= 3);
 });
@@ -772,13 +772,13 @@ test('checkTraceKernelFacts rejects an unknown syscall, a wrong trap or x7, a wr
 test('matchArmTable reads multi-pattern arms that run over lines, and a wildcard', () => {
   const src = [
     '/-- | .fake => 9 -/',
-    'def truncationMinimum : SyscallId → Nat',
+    'def truncationMinimum : OperationId → Nat',
     '  | .untypedRetype | .vspaceMap => 4',
     '  | .cspaceDelete | .cspaceRevoke',
     '  | .tcbSetAffinity => 1',
     '  | _ => 0',
     '',
-    'def kind? : SyscallId → Option K',
+    'def kind? : OperationId → Option K',
     '  | .send | .receive => some .endpoint',
     '  | .yield => none'
   ].join('\n');
@@ -790,10 +790,10 @@ test('matchArmTable reads multi-pattern arms that run over lines, and a wildcard
 
 test('a definition is found behind its modifiers: the kernel writes a replaced specification as noncomputable def', () => {
   const src = [
-    'noncomputable def dispatchChecked (ctx : C) (sid : SyscallId) : K :=',
+    'noncomputable def dispatchChecked (ctx : C) (sid : OperationId) : K :=',
     '  match sid with',
     '  | .send => k',
-    '@[inline] private def kind? : SyscallId → Option K',
+    '@[inline] private def kind? : OperationId → Option K',
     '  | .send => some .endpoint',
     '  | .yield => none',
     'theorem noncomputable_def_in_a_name : True := trivial'
@@ -809,14 +809,14 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
       'inductive Syscall where', '  | call', '  deriving Repr', '',
       'def number : Syscall → Nat',
       ...Object.entries(engine.SEL4_SYSCALLS).map(([trap, n]) => `  | .${trap} => ${n}`), '',
-      'inductive SyscallId where', '  | send', '  | cspaceMint', '  | reply', '  | yield', '  deriving Repr', '',
-      'def label? : SyscallId → Option Nat', '  | .cspaceMint => some 22', '  | .send | .reply | .yield => none', ''
+      'inductive OperationId where', '  | send', '  | cspaceMint', '  | reply', '  | yield', '  deriving Repr', '',
+      'def label? : OperationId → Option Nat', '  | .cspaceMint => some 22', '  | .send | .reply | .yield => none', ''
     ].join('\n'),
     'SeLe4n/Kernel/API.lean': [
-      'def syscallObjectKind? : SyscallId → Option KernelObjectType',
+      'def operationObjectKind? : OperationId → Option KernelObjectType',
       '  | .send => some .endpoint', '  | .cspaceMint => some .cnode', '  | .reply | .yield => none', '',
-      'def syscallTargetAccepted (sid : SyscallId) (cap : Capability) : Bool :=',
-      '  match cap.target with', '  | .object id =>', '      match syscallObjectKind? sid with',
+      'def operationTargetAccepted (sid : OperationId) (cap : Capability) : Bool :=',
+      '  match cap.target with', '  | .object id =>', '      match operationObjectKind? sid with',
       '      | some kind => objectKindIs st id kind', '      | none => false',
       '  | .replyCap _ => sid == .reply',
       '  | .auditTrail _ =>', '      sid == .auditRead || sid == .auditDrain || sid == .declassify || sid == .declassifySignal',
@@ -825,10 +825,10 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
       '  | .serviceRegistry _ =>', '      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery',
       '  | .irqHandler _ =>', '      sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear',
       '',
-      'def syscallMissingRightError : SyscallId → KernelError',
+      'def operationMissingRightError : OperationId → KernelError',
       '  | .send => (.invalidCapability 0)', '  | .cspaceMint | .reply | .yield => .illegalAuthority', '',
       '/-- The checked tier: `ctx` in a comment is not a read of it. -/',
-      'def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (k : Kernel Unit) : Kernel Unit :=',
+      'def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : OperationId) (k : Kernel Unit) : Kernel Unit :=',
       '  match sid with', '  | _ => k', '',
       'def dispatchWithCapChecked (ctx : LabelingContext) (decoded : D) : Kernel Unit :=',
       '  match decoded.syscallId with',
@@ -845,19 +845,19 @@ test('checkEngineTables compares the engine\'s gate tables with the kernel\'s, e
       '  -- .policyGated "commentedOut"',
       '  , .capabilityOnly "cspaceRevoke"', '  ]', ''
     ].join('\n'),
-    'SeLe4n/Kernel/Architecture/SyscallArgDecode.lean': 'def truncationMinimum : SyscallId → Nat\n  | .cspaceMint => 6\n  | _ => 0\n',
-    'SeLe4n/Kernel/Architecture/RegisterDecode.lean': 'def syscallReadsOverflow : SyscallId → Bool\n  | .send | .reply | .cspaceMint => true\n  | .yield => false\n'
+    'SeLe4n/Kernel/Architecture/SyscallArgDecode.lean': 'def truncationMinimum : OperationId → Nat\n  | .cspaceMint => 6\n  | _ => 0\n',
+    'SeLe4n/Kernel/Architecture/RegisterDecode.lean': 'def operationReadsOverflow : OperationId → Bool\n  | .send | .reply | .cspaceMint => true\n  | .yield => false\n'
   })[path];
   assert.deepEqual(checkEngineTables(engine, read), []);
   const drifted = { ...engine, truncationMinimum: (id) => (id === 'send' ? 1 : engine.truncationMinimum(id)), SYSCALL_OBJECT_KIND: { ...engine.SYSCALL_OBJECT_KIND, send: 'notification' } };
   const issues = checkEngineTables(drifted, read);
   assert.ok(issues.some((m) => m.includes('truncationMinimum .send is 0')));
-  assert.ok(issues.some((m) => m.includes('syscallObjectKind? .send is endpoint')));
+  assert.ok(issues.some((m) => m.includes('operationObjectKind? .send is endpoint')));
   assert.ok(checkEngineTables(engine, () => undefined).length >= 1);
   // The ABI: the label that selects an operation and the number x7 carries.
   const relabelled = { ...engine, invocationLabel: (id) => (id === 'cspaceMint' ? 21 : engine.invocationLabel(id)), SEL4_SYSCALLS: { ...engine.SEL4_SYSCALLS, call: 2 } };
   const abi = checkEngineTables(relabelled, read);
-  assert.ok(abi.some((m) => m.includes('SyscallId.label? .cspaceMint is 22')), abi.join('\n'));
+  assert.ok(abi.some((m) => m.includes('OperationId.label? .cspaceMint is 22')), abi.join('\n'));
   assert.ok(abi.some((m) => m.includes('Syscall.number .call is 1')), abi.join('\n'));
 
   // The flow table is held to the dispatcher and to the kernel's own table.
@@ -899,7 +899,7 @@ test('the type gate is recomputed: a capability of the wrong type is refused bef
   const data = bundled();
   const st = step(data, 'capability-gate', 3);
   st.path.find((s) => s.stage === 'type').result = 'pass';
-  hasError(data, 'does not invoke (syscallTargetAccepted)');
+  hasError(data, 'does not invoke (operationTargetAccepted)');
   const ok = bundled();
   step(ok, 'ipc-call-reply', 1).path.find((s) => s.stage === 'type').result = 'fail';
   hasError(ok, 'but the type stage says fail');
@@ -919,7 +919,7 @@ test('every syscall but the yield runs lookup and type, rights where one is requ
   for (const sc of BUNDLED.scenarios) for (const st of sc.steps) {
     if (st.kind !== 'syscall') continue;
     const stages = st.path.map((s) => s.stage);
-    // `syscallRequiredRight` is `none` for the untyped retype, the frame map
+    // `operationRequiredRight` is `none` for the untyped retype, the frame map
     // and unmap and the scheduling-context bind: seL4 checks no right there.
     const gates = st.syscall.requiredRight ? ['entry', 'decode', 'lookup', 'type', 'rights'] : ['entry', 'decode', 'lookup', 'type'];
     if (st.syscall.id === 'yield') assert.deepEqual(stages, ['entry', 'decode', 'operation']);
@@ -1212,10 +1212,20 @@ test('irqHandlerClear empties the node slot and writes no line state; an off-boa
 });
 
 test('the flow table agrees with the checked dispatch on the capability-only arms', () => {
-  // The notification bind and the two label gates WS-SX put in front of
-  // capability-only arms (scheduling-context bind, ASID-pool assign).
-  assert.ok(['tcbBindNotification', 'schedContextBind', 'asidPoolAssign'].every(engine.flowGated));
-  assert.equal(engine.FLOW_GATED.length, 13);
+  // The notification bind, the two label gates WS-SX put in front of
+  // capability-only arms (scheduling-context bind, ASID-pool assign), and the
+  // eight gated under the rule "every direction the call moves contents or
+  // writes state": the register read, write and copy, Consumed, YieldTo,
+  // GetAddress, the untyped's Describe and the CNode's SlotOccupied.
+  const capabilityOnly = ['tcbBindNotification', 'schedContextBind', 'asidPoolAssign',
+    'tcbReadRegisters', 'tcbWriteRegisters', 'tcbCopyRegisters', 'schedContextConsumed',
+    'schedContextYieldTo', 'pageGetAddress', 'untypedDescribe', 'cnodeSlotOccupied'];
+  assert.ok(capabilityOnly.every(engine.flowGated));
+  assert.equal(engine.FLOW_GATED.length, 21);
+  // Both ways where the call reads and writes (or reads) across the seam;
+  // one way where it only writes, only reads, or checks three one-way flows.
+  assert.deepEqual(capabilityOnly.filter(engine.flowGateTwoWay),
+    ['tcbBindNotification', 'schedContextBind', 'asidPoolAssign', 'tcbReadRegisters', 'schedContextConsumed', 'schedContextYieldTo']);
   assert.ok(engine.CONTEXT_ARMS_UNGATED.every((id) => !engine.flowGated(id)));
 });
 

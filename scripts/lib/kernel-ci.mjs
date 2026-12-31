@@ -7,7 +7,8 @@
  * a run at exactly the commit the snapshot describes, through one path in
  * `sync-upstream.mjs` (`fetchCiArtifactEntry`); the choices it makes on the
  * way — which runs, whether the job passed, which artifact, which entry — are
- * these pure functions, so each can be tested on fixtures.
+ * these pure functions, so each can be tested on fixtures. So is the choice of
+ * the commit itself (`firstSnapshotCommit`): one where both can be read.
  */
 
 export const KERNEL_CI_WORKFLOW = 'lean_action_ci.yml';
@@ -115,4 +116,51 @@ export function codebaseMapProvenanceIssues(codebaseMap, commitSha, sourceDigest
     issues.push(`${where}${at} describes Lean sources other than ${commitSha}'s (source_digest ${String(digest).slice(0, 12)}… against ${String(sourceDigest).slice(0, 12)}…)`);
   }
   return issues;
+}
+
+/* The two halves a snapshot is built from, named as the sync reports them. */
+export const SNAPSHOT_MAP = 'map';
+export const SNAPSHOT_IMAGE = 'image report';
+
+/**
+ * The halves `has` reports missing for one commit, in a fixed order. With
+ * `requireImage` false (`SELE4N_KERNEL_IMAGE=skip`, development only) the
+ * image report is not asked for, so it is never missing.
+ */
+export function missingHalves(has, { requireImage = true } = {}) {
+  const missing = [];
+  if (!has?.map) missing.push(SNAPSHOT_MAP);
+  if (requireImage && !has?.image) missing.push(SNAPSHOT_IMAGE);
+  return missing;
+}
+
+/**
+ * The commit a snapshot describes: the first of `history` (first-parent,
+ * newest first) at which both the codebase map and the image report can be
+ * read, asked of `has(sha)` → `{ map, image }` (a promise or a value). The
+ * kernel's CI cancels a run on `main` that a newer merge overtakes, and its
+ * Tier 0 job finishes long before the image job, so a cancelled run often
+ * leaves a commit with the map and no image report; such a commit is not a
+ * snapshot, because the image would then have to be another revision's.
+ *
+ * Returns `{ commitSha, skipped }`: `commitSha` undefined when no commit of
+ * `history` has both, and `skipped` naming, newest first, each commit passed
+ * over and what it lacked. A pinned sync passes its one commit, so it takes no
+ * walk and still learns which half is missing.
+ */
+export async function firstSnapshotCommit(history, has, { requireImage = true } = {}) {
+  const skipped = [];
+  for (const commitSha of Array.isArray(history) ? history : []) {
+    const missing = missingHalves(await has(commitSha), { requireImage });
+    if (!missing.length) return { commitSha, skipped };
+    skipped.push({ commitSha, missing });
+  }
+  return { commitSha: undefined, skipped };
+}
+
+/** `abc1234 (image report), def5678 (map and image report)`. */
+export function describeSkipped(skipped) {
+  return (Array.isArray(skipped) ? skipped : [])
+    .map(({ commitSha, missing }) => `${String(commitSha).slice(0, 7)} (${missing.join(' and ')})`)
+    .join(', ');
 }

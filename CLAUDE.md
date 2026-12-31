@@ -14,7 +14,7 @@ This repository is the static website for **seLe4n**, a formally verified microk
 
 **Stack:** Pure HTML5 + CSS3 + Vanilla JavaScript ES6+ (no frameworks, no bundler). Node.js for offline tooling only.
 
-**Website version:** `0.39.4`
+**Website version:** `0.39.5`
 **Lean toolchain target:** `4.28.0`
 
 ## Build and Validation Commands
@@ -164,15 +164,28 @@ codebase map and the image report.
   the sync naming both commits (`codebaseMapProvenanceIssues`). There is no
   generation-commit recovery any more; never add one back.
 - **One reader for both artifacts.** `fetchCiArtifactEntry()` is the
-  run → job → artifact → zip → entry path; the choices it makes are pure
-  functions in `scripts/lib/kernel-ci.mjs` (`ciRunCandidates`,
+  run → job → artifact → zip → entry path, over `findCiArtifact()`, the run →
+  job → artifact choice made from the API's listings alone; the choices are
+  pure functions in `scripts/lib/kernel-ci.mjs` (`ciRunCandidates`,
   `ciJobSucceeded`, `liveArtifact`, `artifactEntry`), tested on fixtures. Do
   not copy it for a third artifact; call it.
-- **Unpinned, an older revision is said out loud.** When `main`'s head has no
-  readable map (its run is unfinished, cancelled or failed Tier 0), the sync
-  walks back along first-parent history, at most `WALK_BACK_COMMITS` (20), to
-  the newest commit that has one, warns naming it, and records it as
-  `commitSha`. A pinned `SELE4N_REF` takes no walk.
+- **A snapshot is a commit with both artifacts.** A commit is a candidate
+  only when the map (tree or `codebase-map` artifact) **and** the image report
+  (`rpi5-kernel-image` artifact of a passing image job) can both be read at
+  exactly that commit. `snapshotAt()` reads and verifies the two together, at
+  the tip and in the walk alike, and hands the report on to
+  `buildKernelSize()`, so the commit that was checked is the commit that is
+  quoted; `firstSnapshotCommit(history, has)` in `kernel-ci.mjs` is the pure
+  choice. The kernel CI cancels a run on `main` that a newer merge overtakes,
+  and Tier 0 finishes long before the image job, so a head with the map and
+  no image report is common: asking about the map alone stopped the walk on
+  such a commit and failed the sync while an older commit had both.
+- **Unpinned, an older revision is said out loud.** When `main`'s head is not
+  a snapshot, the sync walks back along first-parent history, at most
+  `WALK_BACK_COMMITS` (20), to the newest commit that is, warns naming it and
+  what each commit it passed over lacked ("map", "image report" or both), and
+  records it as `commitSha`. A pinned `SELE4N_REF` takes no walk, and fails
+  naming the half its commit lacks.
 
 Three separate sync scripts preceded it and drifted: `site-data.json` was
 generated at one commit and `map-data.json` at another, and each re-derived the
@@ -235,7 +248,7 @@ the kernel generates it, and seLe4n's own README table is rendered from its
 
   | Metric | Read from | Was | Is |
   |--------|-----------|-----|-----|
-  | `syscalls` | constructors of `inductive SyscallId` | 30 | 35 |
+  | `operations` | constructors of `inductive OperationId` | 30 | 35 |
   | `externs` | `@[extern …]` declarations across production Lean | 17 | 73 |
   | `enforcementOps` | the length `enforcementBoundaryExtended_count` proves | 38 | 44 |
   | `enforcementOpsPerCore` | the length `enforcementBoundaryPerCore_count` proves | — | 59 |
@@ -246,13 +259,13 @@ the kernel generates it, and seLe4n's own README table is rendered from its
   repeated in prose goes stale the first time an entry lands".
 - **An operation is selected by its label, not numbered.** Since WS-SX SX7
   (kernel 0.37.33) x7 carries one of seL4-MCS's eleven syscalls and x1's
-  invocation label selects the operation, so `SyscallId.toNat` is internal.
-  `invocationLabels` records `SyscallId.label?` of every labelled operation,
+  invocation label selects the operation, so `OperationId.toNat` is internal.
+  `invocationLabels` records `OperationId.label?` of every labelled operation,
   ascending (`syscallInvocationLabels`; the IPC operations and the yield take
   none), and `static-values.test.mjs` holds the API table to it: one
-  `<code data-op>` entry per operation (`syscalls` of them) and every label
-  once as `(label N)`. It once held the table to `SyscallId.toNat`, and before
-  that to `0 … syscalls-1`, which broke when retired numbers left gaps. The
+  `<code data-op>` entry per operation (`operations` of them) and every label
+  once as `(label N)`. It once held the table to `OperationId.toNat`, and before
+  that to `0 … operations-1`, which broke when retired numbers left gaps. The
   sync fails if a constructor has no `label?` arm or two share a label.
 - `niSteps` is published **only while the claim it supports is still true**. The
   page says every kernel step has its own non-interference proof, so
@@ -296,15 +309,16 @@ the kernel generates it, and seLe4n's own README table is rendered from its
   back from `main`'s head when that commit has no readable codebase map yet,
   and a line resolved there is not a line on `main`. Bare file and tree links still track `main` — only a link
   that carries a line carries a revision.
-- **"All the syscalls have wrappers" is verified before it is published.**
-  `syscalls` counts Lean `SyscallId` constructors and knows nothing about
-  `sele4n-sys`, so on its own it would let a new Lean syscall land before its
+- **"All the operations have wrappers" is verified before it is published.**
+  `operations` counts Lean `OperationId` constructors (the snapshot key was
+  `syscalls` through website 0.39.4) and knows nothing about
+  `sele4n-sys`, so on its own it would let a new Lean operation land before its
   wrapper and have the next sync silently upgrade the claim; the prose it
   replaced said "27 of 30", which is the proof these surfaces lag each other.
-  `assertSyscallWrapperCoverage()` folds case and separators (Lean
-  `cspaceMint`, Rust `SyscallId::CSpaceMint`) and fails the sync naming any
-  syscall the wrapper crate does not reference. Comments and string literals
-  are stripped first: a syscall named only in a doc comment or an error
+  `assertOperationWrapperCoverage()` folds case and separators (Lean
+  `cspaceMint`, Rust `OperationId::CSpaceMint`) and fails the sync naming any
+  operation the wrapper crate does not reference. Comments and string literals
+  are stripped first: an operation named only in a doc comment or an error
   message is not a wrapper. This is a **gate on publishing
   a figure, not a figure**: the landing page still states nothing the Rust
   inventory derives.
@@ -330,11 +344,14 @@ and never in place of it.
 - **The image comes from the kernel CI's own report.** `kernel-image-report.json`
   (`scripts/kernel_image_report.py`, artifact `rpi5-kernel-image`, job
   `KERNEL_IMAGE_JOB` in `kernel-ci.mjs`) is read through the same
-  `fetchCiArtifactEntry()` as the codebase map, from a run at **exactly the snapshot's commit**:
+  `fetchCiArtifactEntry()` as the codebase map, from a run at **exactly the snapshot's commit**
+  (the commit was chosen because it has one: see "A snapshot is a commit with
+  both artifacts" above):
   a `push` or `workflow_dispatch` run, never `pull_request` (that builds a merge
   commit), and only when the image job itself passed (the artifact is uploaded
-  `if: always()`, so its presence is no evidence). No such run fails the sync,
-  naming the commit; another revision's image is never quoted. The report's
+  `if: always()`, so its presence is no evidence). A commit with no such run
+  is not a snapshot: the walk passes over it, and a pinned sync fails naming
+  the image report; another revision's image is never quoted. The report's
   own `commit` must equal the snapshot's `commitSha` as well (the kernel
   writes it only when the archive's tree is that commit's).
   `kernelImageFacts` re-checks the report's totals against its section map
@@ -360,7 +377,8 @@ and never in place of it.
 - `withKernelTotals` derives `imageMiB`, `textMiB` and `codeLines` in one
   place; `kernelBlockErrors` (in `validate-data.mjs`) holds them to their parts.
 - `SELE4N_KERNEL_IMAGE=skip` is for development where the artifact host is
-  unreachable: it omits the block, validation refuses the snapshot, and
+  unreachable: it drops the image report from the snapshot test, omits the
+  block, validation refuses the snapshot, and
   `workflows.test.mjs` fails any workflow that sets it.
 
 ### Locale files embed live metrics
@@ -429,7 +447,7 @@ scope toggle. Production code is the subject in every scope.
   lacks the API module. A previous release opened on `Main` (the first
   module in name order); when a live tree rebuild dropped `Main.lean`, the
   chooser fell back to the top-scored module,
-  `SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership`. Never
+  `SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership`. Never
   reintroduce the score heuristic as a default, and keep `Main.lean` in the
   production scope (`isProductionModule`).
 - A lane with more modules than the detail budget groups them by
@@ -847,12 +865,16 @@ specification; this section is the set of rules a change must not break.
   to decide differently from the engine is a bug in one of the two — find
   which, against the Lean.
 - **The flow table is grounded, never hand-edited.** `FLOW_GATED` is the
-  thirteen syscalls whose arm consults the policy (it was eleven, and nothing
+  twenty-one operations whose arm consults the policy (it was eleven, and nothing
   noticed, because no scenario ran `serviceQuery` or `serviceRevoke`; WS-SX
   added the notification bind and the label gates in front of the
-  scheduling-context bind and the ASID-pool assign, which map to `null` in
-  `POLICY_GATED_OPERATIONS` because they are no `.policyGated` entry; kernel
-  0.37.198 deleted the service registry and its three arms).
+  scheduling-context bind and the ASID-pool assign; kernel 0.37.198 deleted
+  the service registry and its three arms; kernel 0.38.24–25 gated eight more
+  capability-only operations — the register read, write and copy, Consumed,
+  YieldTo, GetAddress, the untyped's Describe and the CNode's SlotOccupied —
+  under one rule, gated in every direction the call moves contents or writes
+  state). Every label gate in front of a capability-only operation maps to
+  `null` in `POLICY_GATED_OPERATIONS`, because none is a `.policyGated` entry.
   `checkEngineTables` (`trace-anchors.mjs`) compares it with two things the
   kernel writes independently: the dispatch arms that take the labelling
   context `ctx` (minus `CONTEXT_ARMS_UNGATED`), and `enforcementBoundary`'s
@@ -867,10 +889,10 @@ specification; this section is the set of rules a change must not break.
   checkout the map is generated from and stamped with its `line`; the file
   path is derived from the module, not stored. `sourceRef` records the commit.
   `checkTraceKernelFacts` also checks what a step restates about the
-  interface: the operation is a `SyscallId` constructor, its `trap` a
+  interface: the operation is a `OperationId` constructor, its `trap` a
   `Syscall` constructor and its x7 `number` that syscall's `Syscall.number`,
-  its label the operation's `SyscallId.label?` where one selects it, its
-  `requiredRight` the `syscallRequiredRight` arm (absent where that is `none`,
+  its label the operation's `OperationId.label?` where one selects it, its
+  `requiredRight` the `operationRequiredRight` arm (absent where that is `none`,
   with no rights stage), every error a `KernelError`; `checkEngineTables`
   holds the engine's `SEL4_SYSCALLS` and `INVOCATION_LABEL` to the same two
   tables. `sync-upstream.mjs` refuses to write the
@@ -910,7 +932,7 @@ specification; this section is the set of rules a change must not break.
   kernel draws ids from the untyped's range, `drawObjIds`); deleting the last
   capability to a carved object retires it. Deriving from an untyped
   capability follows `untypedDeriveRefused` / `untypedSourceSetFull`. A missing
-  right is refused with `syscallMissingRightError`'s answer
+  right is refused with `operationMissingRightError`'s answer
   (`invalidCapability` on the IPC syscalls, `illegalAuthority` elsewhere); a
   mint masks the rights it is asked for rather than refusing; `flowsTo`
   follows `integrityFlowsTo dst src` (untrusted → trusted allowed, not Biba);

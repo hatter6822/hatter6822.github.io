@@ -4,7 +4,7 @@ Static site for **seLe4n**, including a marketing homepage and an interactive ar
 
 ## Current website release
 
-- Website version: `0.39.4`
+- Website version: `0.39.5`
 - Lean toolchain target: `4.28.0`
 
 ## Repository layout
@@ -48,8 +48,11 @@ dispatch run at exactly the checkout's commit whose Tier 0 job passed (commits
 that still carry `docs/codebase_map.json` in their tree are read from the tree
 instead). It must name that commit and its `source_digest` must match the Lean
 sources the sync digests itself, or the sync fails; the site never runs the
-kernel's generator. Unpinned, when `main`'s head has no readable map yet, the
-sync walks back at most 20 commits to the newest one that does and warns.
+kernel's generator. A commit is taken only when the kernel CI's image report
+can be read at it as well. Unpinned, when `main`'s head lacks either (a run
+cancelled after Tier 0 leaves the map and no image report), the sync walks
+back at most 20 commits to the newest one with both and warns, naming what each
+commit it passed over lacked.
 
 Every published statistic is projected from the canonical
 codebase map (`docs/codebase_map.json` in the kernel) — the artifact from which
@@ -68,7 +71,7 @@ snapshots cannot blend two revisions. The site and map snapshots record the same
 `commitSha` and `sourceDigest`; `validate-data.mjs` fails if they disagree.
 
 Four figures the artifact does not carry are counted off those digest-verified
-sources instead: the syscall surface (`inductive SyscallId`'s constructors), the
+sources instead: the syscall surface (`inductive OperationId`'s constructors), the
 FFI bridge (`@[extern …]` declarations), and the two enforcement-boundary
 tables, whose sizes the kernel proves by `rfl` — the site reads the theorem
 rather than a sentence about it. A fifth, `niSteps`, is published only while

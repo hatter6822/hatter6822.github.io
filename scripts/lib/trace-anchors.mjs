@@ -26,10 +26,10 @@ import { inductiveConstructors, stripLeanComments } from './lean-analysis.mjs';
 
 /** Where the kernel declares the facts a step's syscall and outcome restate. */
 export const KERNEL_FACT_SOURCES = Object.freeze({
-  syscalls: { path: 'SeLe4n/Model/Object/Types.lean', inductive: 'SyscallId' },
+  operations: { path: 'SeLe4n/Model/Object/Types.lean', inductive: 'OperationId' },
   traps: { path: 'SeLe4n/Model/Object/Types.lean', inductive: 'Syscall' },
   errors: { path: 'SeLe4n/Model/KernelError.lean', inductive: 'KernelError' },
-  rights: { path: 'SeLe4n/Kernel/API.lean', table: 'syscallRequiredRight' }
+  rights: { path: 'SeLe4n/Kernel/API.lean', table: 'operationRequiredRight' }
 });
 
 /** `SeLe4n.Kernel.API` → `SeLe4n/Kernel/API.lean`. */
@@ -117,7 +117,7 @@ export function anchorTraceRefs(data, readSource) {
 
 /**
  * The right each syscall asks of its invoked capability, read off
- * `syscallRequiredRight`'s match arms (`| .send => some .write`). The kernel
+ * `operationRequiredRight`'s match arms (`| .send => some .write`). The kernel
  * types it `Option AccessRight` (WS-SX SX44): an arm that answers `none` is a
  * syscall seL4 checks no right for, and it is returned as `null`. Returns
  * undefined when the table is not found.
@@ -154,13 +154,13 @@ export function syscallNumberTable(sourceText) {
 }
 
 /**
- * The invocation label that selects each operation (`SyscallId.label?`,
+ * The invocation label that selects each operation (`OperationId.label?`,
  * seL4's generated `invocation_label`), `null` for the operations no label
  * selects: the IPC operations, which the capability's type selects, and the
  * yield, a syscall of its own.
  */
 export function invocationLabelTable(sourceText) {
-  const table = typedArmTable(sourceText, 'label?', 'SyscallId', 'Option Nat');
+  const table = typedArmTable(sourceText, 'label?', 'OperationId', 'Option Nat');
   if (!table) return undefined;
   const out = {};
   for (const [ctor, value] of Object.entries(table)) {
@@ -174,11 +174,11 @@ export function invocationLabelTable(sourceText) {
 /**
  * Check what a trace restates about the kernel's interface, not just its names.
  *
- * A step's `syscall.id` must be a `SyscallId` constructor (the operation), its
+ * A step's `syscall.id` must be a `OperationId` constructor (the operation), its
  * `trap` one of seL4-MCS's `Syscall` constructors and its `number` the value
  * `Syscall.number` gives it (x7 holds its negation), its message label the
- * operation's `SyscallId.label?` where a label selects it, its
- * `requiredRight` the right `syscallRequiredRight` assigns (absent where that
+ * operation's `OperationId.label?` where a label selects it, its
+ * `requiredRight` the right `operationRequiredRight` assigns (absent where that
  * is `none`), and every error it reports a `KernelError` constructor. Which
  * operation the trap selects is recomputed by the validator
  * (`selectOperation`) from the state.
@@ -190,19 +190,19 @@ export function invocationLabelTable(sourceText) {
 export function checkTraceKernelFacts(data, readSource) {
   const issues = [];
   const facts = KERNEL_FACT_SOURCES;
-  const typesText = readSource(facts.syscalls.path) ?? '';
-  const syscalls = inductiveConstructors(typesText, facts.syscalls.inductive);
+  const typesText = readSource(facts.operations.path) ?? '';
+  const syscalls = inductiveConstructors(typesText, facts.operations.inductive);
   const traps = inductiveConstructors(typesText, facts.traps.inductive);
   const errors = inductiveConstructors(readSource(facts.errors.path) ?? '', facts.errors.inductive);
   const rights = requiredRightTable(readSource(facts.rights.path) ?? '');
   const numbers = syscallNumberTable(typesText);
   const labels = invocationLabelTable(typesText);
-  if (!syscalls?.length) issues.push(`${facts.syscalls.inductive} not found in ${facts.syscalls.path}`);
-  if (!traps?.length) issues.push(`${facts.traps.inductive} not found in ${facts.syscalls.path}`);
+  if (!syscalls?.length) issues.push(`${facts.operations.inductive} not found in ${facts.operations.path}`);
+  if (!traps?.length) issues.push(`${facts.traps.inductive} not found in ${facts.operations.path}`);
   if (!errors?.length) issues.push(`${facts.errors.inductive} not found in ${facts.errors.path}`);
   if (!rights || !Object.keys(rights).length) issues.push(`${facts.rights.table} not found in ${facts.rights.path}`);
-  if (!numbers) issues.push(`Syscall.number not found in ${facts.syscalls.path}`);
-  if (!labels) issues.push(`SyscallId.label? not found in ${facts.syscalls.path}`);
+  if (!numbers) issues.push(`Syscall.number not found in ${facts.operations.path}`);
+  if (!labels) issues.push(`OperationId.label? not found in ${facts.operations.path}`);
   if (issues.length) return issues;
 
   const syscallSet = new Set(syscalls);
@@ -213,14 +213,14 @@ export function checkTraceKernelFacts(data, readSource) {
     const where = `scenario "${sc.id}" step ${i}`;
     const call = step.syscall;
     if (call) {
-      if (!syscallSet.has(call.id)) issues.push(`${where}: syscall "${call.id}" is not a SyscallId constructor`);
+      if (!syscallSet.has(call.id)) issues.push(`${where}: syscall "${call.id}" is not a OperationId constructor`);
       else {
         // x7 carries the trapped syscall's word, `-(Syscall.number)`.
         if (!trapSet.has(call.trap)) issues.push(`${where}: trap "${call.trap}" is not a Syscall constructor`);
         else if (call.number !== numbers[call.trap]) issues.push(`${where}: x7 = -${call.number}, but Syscall.number .${call.trap} = ${numbers[call.trap]}`);
         const label = at(labels, call.id);
         if (label !== null && label !== undefined && call.msgInfo?.label !== label) {
-          issues.push(`${where}: ${call.id} is selected by invocation label ${label} (SyscallId.label?), the trace's x1 carries ${call.msgInfo?.label}`);
+          issues.push(`${where}: ${call.id} is selected by invocation label ${label} (OperationId.label?), the trace's x1 carries ${call.msgInfo?.label}`);
         }
         // A syscall seL4 checks no right for has no rights stage and restates
         // none; one that checks a right must restate the table's.
@@ -246,7 +246,7 @@ export function checkTraceKernelFacts(data, readSource) {
 const DEF_PREFIX = '(?:@\\[[^\\]]*\\][^\\S\\n]*)?(?:(?:private|protected|noncomputable|partial|unsafe)[^\\S\\n]+)*';
 
 /**
- * A `def name : SyscallId → …` written as match arms, read into
+ * A `def name : OperationId → …` written as match arms, read into
  * `{ constructor: value }`. An arm may list several constructors and run over
  * several lines (`| .a | .b` … `| .c => v`); the value is the text after `=>`
  * with a leading `some` and a leading dot dropped. A wildcard arm is returned
@@ -287,11 +287,11 @@ export function matchArmTable(sourceText, name, signature) {
 
 /** Where the kernel writes the tables the trace engine restates. */
 export const ENGINE_TABLE_SOURCES = Object.freeze({
-  objectKind: { path: 'SeLe4n/Kernel/API.lean', table: 'syscallObjectKind?' },
-  missingRight: { path: 'SeLe4n/Kernel/API.lean', table: 'syscallMissingRightError' },
+  objectKind: { path: 'SeLe4n/Kernel/API.lean', table: 'operationObjectKind?' },
+  missingRight: { path: 'SeLe4n/Kernel/API.lean', table: 'operationMissingRightError' },
   truncation: { path: 'SeLe4n/Kernel/Architecture/SyscallArgDecode.lean', table: 'truncationMinimum' },
-  overflow: { path: 'SeLe4n/Kernel/Architecture/RegisterDecode.lean', table: 'syscallReadsOverflow' },
-  targetAccepted: { path: 'SeLe4n/Kernel/API.lean', table: 'syscallTargetAccepted' },
+  overflow: { path: 'SeLe4n/Kernel/Architecture/RegisterDecode.lean', table: 'operationReadsOverflow' },
+  targetAccepted: { path: 'SeLe4n/Kernel/API.lean', table: 'operationTargetAccepted' },
   // The two tiers of the checked dispatch: the arms that are handed the
   // labeling context are the only ones that can ask the policy anything.
   checkedTiers: { path: 'SeLe4n/Kernel/API.lean', tables: ['dispatchWithCapChecked', 'dispatchCapabilityOnlyChecked'] },
@@ -311,8 +311,8 @@ export const ENGINE_TABLE_SOURCES = Object.freeze({
 export const POLICY_GATED_OPERATIONS = Object.freeze({
   declassify: 'declassifyObjectFromCore',
   declassifySignal: 'notificationSignalDeclassifiedCrossCoreDispatch',
-  send: 'endpointSendDualChecked',
-  receive: 'endpointReceiveDualChecked',
+  send: 'endpointSendChecked',
+  receive: 'endpointReceiveChecked',
   call: 'endpointCallChecked',
   reply: 'endpointReplyChecked',
   replyRecv: 'endpointReplyRecvChecked',
@@ -328,7 +328,22 @@ export const POLICY_GATED_OPERATIONS = Object.freeze({
   // refuse `flowDenied`, but `enforcementBoundary` lists the operation behind
   // each as capability-only, so neither has a policy-gated entry.
   schedContextBind: null,
-  asidPoolAssign: null
+  asidPoolAssign: null,
+  // The label gates the checked dispatch runs ahead of capability-only
+  // operations under one rule, gated in every direction in which the call
+  // moves contents or writes state: the register read, write and copy
+  // (`tcbRegistersLabelGate`), Consumed and YieldTo
+  // (`objectReadWriteLabelGate`), GetAddress and the untyped's Describe
+  // (`objectReadLabelGate`) and the CNode's SlotOccupied
+  // (`objectReadLabelGateAfter`). None is a `.policyGated` entry.
+  tcbReadRegisters: null,
+  tcbWriteRegisters: null,
+  tcbCopyRegisters: null,
+  schedContextConsumed: null,
+  schedContextYieldTo: null,
+  pageGetAddress: null,
+  untypedDescribe: null,
+  cnodeSlotOccupied: null
 });
 
 /**
@@ -387,8 +402,8 @@ export function checkEngineTables(engine, readSource) {
   const issues = [];
   const src = ENGINE_TABLE_SOURCES;
   const read = (entry) => matchArmTable(readSource(entry.path) ?? '', entry.table);
-  const syscalls = inductiveConstructors(readSource(KERNEL_FACT_SOURCES.syscalls.path) ?? '', KERNEL_FACT_SOURCES.syscalls.inductive) ?? [];
-  if (!syscalls.length) return [`${KERNEL_FACT_SOURCES.syscalls.inductive} not found in ${KERNEL_FACT_SOURCES.syscalls.path}`];
+  const syscalls = inductiveConstructors(readSource(KERNEL_FACT_SOURCES.operations.path) ?? '', KERNEL_FACT_SOURCES.operations.inductive) ?? [];
+  if (!syscalls.length) return [`${KERNEL_FACT_SOURCES.operations.inductive} not found in ${KERNEL_FACT_SOURCES.operations.path}`];
 
   const kinds = read(src.objectKind);
   if (!kinds) issues.push(`${src.objectKind.table} not found in ${src.objectKind.path}`);
@@ -419,14 +434,14 @@ export function checkEngineTables(engine, readSource) {
 
   /* The ABI the engine restates: the seL4 syscall each operation is issued
      with, the number x7 carries it under, and the label that selects it. */
-  const typesText = readSource(KERNEL_FACT_SOURCES.syscalls.path) ?? '';
+  const typesText = readSource(KERNEL_FACT_SOURCES.operations.path) ?? '';
   const numbers = syscallNumberTable(typesText);
   const labels = invocationLabelTable(typesText);
-  if (!numbers || !labels) issues.push(`Syscall.number or SyscallId.label? not found in ${KERNEL_FACT_SOURCES.syscalls.path}`);
+  if (!numbers || !labels) issues.push(`Syscall.number or OperationId.label? not found in ${KERNEL_FACT_SOURCES.operations.path}`);
   else {
     for (const id of syscalls) {
       const label = labels[id] === undefined ? labels._ : labels[id];
-      if ((label ?? null) !== engine.invocationLabel(id)) issues.push(`SyscallId.label? .${id} is ${label ?? 'none'}, the engine's INVOCATION_LABEL says ${engine.invocationLabel(id) ?? 'none'}`);
+      if ((label ?? null) !== engine.invocationLabel(id)) issues.push(`OperationId.label? .${id} is ${label ?? 'none'}, the engine's INVOCATION_LABEL says ${engine.invocationLabel(id) ?? 'none'}`);
     }
     for (const [trap, n] of Object.entries(numbers)) {
       if (engine.SEL4_SYSCALLS[trap] !== n) issues.push(`Syscall.number .${trap} is ${n}, the engine's SEL4_SYSCALLS says ${engine.SEL4_SYSCALLS[trap]}`);
@@ -441,7 +456,7 @@ export function checkEngineTables(engine, readSource) {
     if (lean !== engine.readsOverflow(id)) issues.push(`${src.overflow.table} .${id} is ${lean}, the engine's READS_OVERFLOW says ${engine.readsOverflow(id)}`);
   }
 
-  // `syscallTargetAccepted`'s non-object arms: `| .replyCap _ => sid == .reply`.
+  // `operationTargetAccepted`'s non-object arms: `| .replyCap _ => sid == .reply`.
   // The whole definition, to the next declaration: comments are blanked line
   // for line, so a blank line is no end of it.
   const body = definitionBody(readSource(src.targetAccepted.path) ?? '', src.targetAccepted.table);
@@ -454,7 +469,7 @@ export function checkEngineTables(engine, readSource) {
       if (!lean) issues.push(`${src.targetAccepted.table} has no .${ctor} arm`);
       else if (lean.join(',') !== got.join(',')) issues.push(`${src.targetAccepted.table} accepts a .${ctor} capability for ${lean.join(', ')}; the engine's SYSCALL_TARGET_KIND says ${got.join(', ') || 'none'}`);
     }
-    // An `.object` capability is accepted only by its kind (`syscallObjectKind?`):
+    // An `.object` capability is accepted only by its kind (`operationObjectKind?`):
     // a syscall that invokes no object accepts none.
     if (!/\|\s*none\s*=>\s*false\b/.test(body)) issues.push(`${src.targetAccepted.table} no longer refuses every object capability for a syscall that invokes no object`);
   }

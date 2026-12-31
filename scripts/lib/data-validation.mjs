@@ -309,7 +309,7 @@ export function validateSiteDataObject(data) {
     'version', 'leanVersion', 'lines', 'commitSha', 'generatedAt',
     'schemaVersion', 'sourceDigest'
   ];
-  const requiredNumber = ['modules', 'theorems', 'syscalls', 'externs', 'scripts', 'docs', 'admitted',
+  const requiredNumber = ['modules', 'theorems', 'operations', 'externs', 'scripts', 'docs', 'admitted',
     'niSteps', 'niCrossCore', 'enforcementOps', 'enforcementOpsPerCore'];
 
   for (const key of requiredString) {
@@ -338,15 +338,15 @@ export function validateSiteDataObject(data) {
   if (typeof data.sourceDigest === 'string' && !/^[0-9a-f]{64}$/.test(data.sourceDigest)) {
     errors.push('site-data.json: sourceDigest must be the artifact\'s sha256 source digest');
   }
-  // `SyscallId.label?` of every labelled operation, ascending: what the API
+  // `OperationId.label?` of every labelled operation, ascending: what the API
   // table's labels are held to (WS-SX SX7). Positive, none repeated, no more
   // labels than operations (the IPC operations and the yield take none).
   const labels = data.invocationLabels;
   if (!Array.isArray(labels) || labels.length === 0 || labels.some((n) => !Number.isInteger(n) || n <= 0)) {
     errors.push('site-data.json: invocationLabels must be a non-empty array of positive integers');
   } else {
-    if (labels.length > data.syscalls) {
-      errors.push(`site-data.json: invocationLabels lists ${labels.length} label(s) for ${data.syscalls} operation(s)`);
+    if (labels.length > data.operations) {
+      errors.push(`site-data.json: invocationLabels lists ${labels.length} label(s) for ${data.operations} operation(s)`);
     }
     if (labels.some((n, i) => i > 0 && n <= labels[i - 1])) {
       errors.push('site-data.json: invocationLabels must be strictly ascending');

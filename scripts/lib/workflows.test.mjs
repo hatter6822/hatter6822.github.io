@@ -120,8 +120,13 @@ test('the sync script has no switch that skips the codebase map download', async
   const knobs = new Set([...sync.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((match) => match[1]));
   assert.deepEqual([...knobs].sort(), ['GH_TOKEN', 'GITHUB_TOKEN', 'SELE4N_KERNEL_IMAGE', 'SELE4N_REF']);
   assert.doesNotMatch(sync, /process\.env\[/, 'no computed environment lookups');
-  // The map comes through the shared artifact reader, the image's path.
-  assert.match(sync, /fetchCiArtifactEntry\(\{\n\s+commitSha: head\.commitSha,\n\s+job: KERNEL_MAP_JOB,\n\s+artifact: KERNEL_MAP_ARTIFACT,/);
+  // The map comes through the shared artifact reader, the image's path, and
+  // both are read as one spec each, the same spec the snapshot test asks.
+  assert.match(sync, /const KERNEL_MAP_SPEC = Object\.freeze\(\{\n\s+job: KERNEL_MAP_JOB, artifact: KERNEL_MAP_ARTIFACT,/);
+  assert.match(sync, /const KERNEL_IMAGE_SPEC = Object\.freeze\(\{\n\s+job: KERNEL_IMAGE_JOB, artifact: KERNEL_IMAGE_ARTIFACT,/);
+  assert.match(sync, /fetchCiArtifactEntry\(\{ commitSha: head\.commitSha, \.\.\.KERNEL_MAP_SPEC \}\)/);
+  assert.match(sync, /findCiArtifact\(\{ commitSha, \.\.\.KERNEL_MAP_SPEC \}\)/);
+  assert.match(sync, /findCiArtifact\(\{ commitSha, \.\.\.KERNEL_IMAGE_SPEC \}\)/);
 });
 
 test('the sync script keeps the token it is handed away from what it spawns and from the download host', async () => {

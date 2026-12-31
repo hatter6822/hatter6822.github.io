@@ -73,7 +73,7 @@ function expected(key) {
     modules: SITE_DATA.modules,
     lines: SITE_DATA.lines,
     theorems: SITE_DATA.theorems,
-    syscalls: SITE_DATA.syscalls,
+    operations: SITE_DATA.operations,
     externs: SITE_DATA.externs,
     'ni-steps': SITE_DATA.niSteps,
     'ni-cross-core': SITE_DATA.niCrossCore,

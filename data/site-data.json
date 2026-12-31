@@ -4,7 +4,7 @@
   "modules": 735,
   "lines": "651,122",
   "theorems": 26897,
-  "syscalls": 45,
+  "operations": 45,
   "invocationLabels": [
     1,
     6,
@@ -193,7 +193,7 @@
     "SeLe4n/Platform/Contract.lean": {
       "PlatformBinding": 189
     },
-    "SeLe4n/Kernel/IPC/DualQueue/SenderMessage.lean": {
+    "SeLe4n/Kernel/IPC/EndpointQueue/SenderMessage.lean": {
       "resolveExtraCaps": 92
     },
     "SeLe4n/Kernel/InformationFlow/Policy.lean": {
@@ -206,7 +206,7 @@
       "proofLayerInvariantBundle": 214
     },
     "SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean": {
-      "endpointSendDualChecked": 31,
+      "endpointSendChecked": 31,
       "cspaceMintChecked": 54,
       "notificationSignalChecked": 578
     },

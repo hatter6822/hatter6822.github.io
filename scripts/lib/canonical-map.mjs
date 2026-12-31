@@ -581,24 +581,24 @@ export function productionLocReproduction(codebaseMap, lineCount) {
 /**
  * The syscall surface, counted rather than retyped.
  *
- * The artifact locates the declaration — it lists `SyscallId` as an
+ * The artifact locates the declaration — it lists `OperationId` as an
  * `inductive` with its module and path — and the digest-verified source says
  * how many constructors it has. Neither half guesses: a rename upstream makes
  * this return `undefined` and the sync fails, instead of the page keeping a
  * number that three sentences and six locale files had to agree on by hand.
  * It said 30 for the eight releases after the surface reached 31.
  */
-export function syscallSurfaceSize(codebaseMap, sourceText) {
+export function operationSurfaceSize(codebaseMap, sourceText) {
   if (typeof sourceText !== 'function') return undefined;
   for (const moduleInfo of productionModules(codebaseMap)) {
     const declarations = Array.isArray(moduleInfo.declarations) ? moduleInfo.declarations : [];
-    const declaresSyscallId = declarations.some(
-      (declaration) => declaration?.name === 'SyscallId' && declaration?.kind === 'inductive'
+    const declaresOperationId = declarations.some(
+      (declaration) => declaration?.name === 'OperationId' && declaration?.kind === 'inductive'
     );
-    if (!declaresSyscallId) continue;
+    if (!declaresOperationId) continue;
     let source;
     try { source = sourceText(moduleInfo.path); } catch { return undefined; }
-    const count = countInductiveConstructors(source, 'SyscallId');
+    const count = countInductiveConstructors(source, 'OperationId');
     if (count !== undefined && count > 0) return count;
   }
   return undefined;
@@ -606,14 +606,14 @@ export function syscallSurfaceSize(codebaseMap, sourceText) {
 
 /**
  * The invocation labels that select the syscall surface's operations:
- * `SyscallId.label?` of every constructor that has one, ascending.
+ * `OperationId.label?` of every constructor that has one, ascending.
  *
  * Since WS-SX SX7 an operation has no number of its own on the wire: x7
  * carries one of seL4-MCS's eleven syscalls and x1's label selects the
  * operation, as seL4's generated `invocation_label` does. The IPC operations
  * and the yield take no label (the capability's type or the syscall selects
  * them). The API table is held to this list, as it was once held to
- * `SyscallId.toNat`, which is now internal. Returns `undefined` when the
+ * `OperationId.toNat`, which is now internal. Returns `undefined` when the
  * table cannot be read, leaves a constructor out, or gives two operations one
  * label, and the sync fails.
  */
@@ -621,13 +621,13 @@ export function syscallInvocationLabels(codebaseMap, sourceText) {
   if (typeof sourceText !== 'function') return undefined;
   for (const moduleInfo of productionModules(codebaseMap)) {
     const declarations = Array.isArray(moduleInfo.declarations) ? moduleInfo.declarations : [];
-    const declaresSyscallId = declarations.some(
-      (declaration) => declaration?.name === 'SyscallId' && declaration?.kind === 'inductive'
+    const declaresOperationId = declarations.some(
+      (declaration) => declaration?.name === 'OperationId' && declaration?.kind === 'inductive'
     );
-    if (!declaresSyscallId) continue;
+    if (!declaresOperationId) continue;
     let source;
     try { source = sourceText(moduleInfo.path); } catch { return undefined; }
-    const constructors = inductiveConstructors(source, 'SyscallId');
+    const constructors = inductiveConstructors(source, 'OperationId');
     const table = invocationLabelTable(source);
     if (!constructors?.length || !table) return undefined;
     if (constructors.some((name) => !Object.prototype.hasOwnProperty.call(table, name))) return undefined;
@@ -678,7 +678,7 @@ const THEOREM_KINDS = new Set(['theorem', 'lemma']);
  * not a total, so it is checked as one: every constructor must have a
  * `nonInterference_perCore_<step>` theorem. Twelve constructors are the `High`
  * variant of a step whose theorem carries the base name
- * (`endpointReceiveDualHigh` ← `nonInterference_perCore_endpointReceiveDual`),
+ * (`endpointReceiveHigh` ← `nonInterference_perCore_endpointReceive`),
  * which is the one spelling difference the correspondence allows.
  *
  * Returns `{ steps, covered, missing }`, or `undefined` when the inductive is
@@ -824,8 +824,8 @@ export function siteMetricsFromCodebaseMap(codebaseMap, options = {}) {
   // Counted off the digest-verified sources, like `lines`.
   const sourceText = typeof options?.sourceText === 'function' ? options.sourceText : null;
   if (sourceText) {
-    const syscalls = syscallSurfaceSize(map, sourceText);
-    if (syscalls !== undefined) metrics.syscalls = syscalls;
+    const operations = operationSurfaceSize(map, sourceText);
+    if (operations !== undefined) metrics.operations = operations;
     const invocationLabels = syscallInvocationLabels(map, sourceText);
     if (invocationLabels !== undefined) metrics.invocationLabels = invocationLabels;
     const externs = externBridgeSize(map, sourceText);

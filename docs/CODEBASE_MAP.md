@@ -1,6 +1,6 @@
 # Codebase Map: End-to-End Guide
 
-> Documentation baseline: website release **0.39.4**.
+> Documentation baseline: website release **0.39.5**.
 
 ## Purpose
 The map page provides a single operational and proof-aware architecture view of the `seLe4n` codebase. It combines:
@@ -63,7 +63,7 @@ The previous release opened on `Main`: it sorted modules by name and selected
 the first. Its live tree rebuild then dropped `Main.lean` (the path filter only
 admitted `SeLe4n/**`), the selection became invalid, and the chooser fell back
 to the first entry of the score-sorted list,
-`SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership` — so a networked
+`SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership` — so a networked
 visitor saw one module for a few seconds and another afterwards. The live
 tree rebuild has since been removed with the rest of the live refresh: the page
 renders the bundled snapshot alone.
@@ -111,7 +111,12 @@ data pipeline, from one verified checkout of seLe4n and the codebase map the
 kernel CI published for exactly that commit (artifact `codebase-map` from the
 Tier 0 job; commits that still carry `docs/codebase_map.json` are read from
 their tree). The map must name the checkout's commit and its `source_digest`
-must cover the checkout's Lean sources, or the sync fails. It graphs exactly the
+must cover the checkout's Lean sources, or the sync fails. The commit is one
+where the kernel CI's image report (`rpi5-kernel-image`) can be read too: a
+commit with the map and no image report — a run on `main` cancelled after
+Tier 0 — is passed over, and an unpinned sync walks back at most 20
+first-parent commits to the newest one with both, naming what each commit it
+passed over lacked (`firstSnapshotCommit` in `scripts/lib/kernel-ci.mjs`). It graphs exactly the
 production corpus the landing page counts — the canonical
 `docs/codebase_map.json` production module list minus the in-tree testing
 framework under `SeLe4n/Testing/` (see `docs/ARCHITECTURE.md` §"Scope: the
@@ -507,7 +512,7 @@ eight `SeLe4n.Testing.*` framework modules are outside it):
 
 Key structural features visible in the map:
 
-- **Deep IPC modularization**: 52 files covering DualQueue/{Core, Transport, WithCaps}, Operations/{CapTransfer, Donation, Endpoint, NotificationBind, SchedulerLemmas, Timeout}, Invariant/{Structural, EndpointPreservation, NotificationPreservation, CallReplyRecv, Defs, PerCore}, and an 18-module CrossCore/ suite.
+- **Deep IPC modularization**: 52 files covering EndpointQueue/{Core, Transport, WithCaps}, Operations/{CapTransfer, Donation, Endpoint, NotificationBind, SchedulerLemmas}, Invariant/{Structural, EndpointPreservation, NotificationPreservation, CallReplyRecv, Defs, PerCore}, and an 18-module CrossCore/ suite.
 - **Architecture expansion**: 31 files including RegisterDecode, SyscallArgDecode, TlbModel, VSpaceInvariant alongside the existing VSpace/VSpaceBackend/Adapter triad.
 - **Capability invariant decomposition**: Authority, Defs, PerCore, and a six-module Preservation/ tree with 203 total theorems.
 

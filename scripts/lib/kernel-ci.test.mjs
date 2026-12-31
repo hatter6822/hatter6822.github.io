@@ -8,9 +8,14 @@ import {
   artifactEntry,
   ciJobSucceeded,
   ciRunCandidates,
+  SNAPSHOT_IMAGE,
+  SNAPSHOT_MAP,
   codebaseMapProvenanceIssues,
   codebaseMapSource,
-  liveArtifact
+  describeSkipped,
+  firstSnapshotCommit,
+  liveArtifact,
+  missingHalves
 } from './kernel-ci.mjs';
 
 const sha = 'a'.repeat(40);
@@ -101,4 +106,72 @@ test('a map read from the tree is held to its digest, not to the commit it names
     'other sources: refused, with no recovery to the commit it names');
   assert.equal(codebaseMapProvenanceIssues(map(digest), sha, digest, 'codebase-map of run 1').length, 1,
     'the artifact of a run at this commit must name this commit');
+});
+
+/* main's first-parent history, newest first, and what the CI left at each
+   commit: `{ map, image }`. */
+const commit = (c) => c.repeat(40);
+const asker = (table) => {
+  const asked = [];
+  const has = async (sha) => { asked.push(sha); return table[sha] ?? { map: false, image: false }; };
+  return { has, asked };
+};
+
+test('firstSnapshotCommit takes the head when it has both halves, asking nothing further', async () => {
+  const history = [commit('1'), commit('2')];
+  const { has, asked } = asker({ [commit('1')]: { map: true, image: true }, [commit('2')]: { map: true, image: true } });
+  assert.deepEqual(await firstSnapshotCommit(history, has), { commitSha: commit('1'), skipped: [] });
+  assert.deepEqual(asked, [commit('1')]);
+});
+
+test('a head with the map and no image report (a run cancelled after Tier 0) is passed over for the next commit with both', async () => {
+  const history = [commit('1'), commit('2'), commit('3')];
+  const { has } = asker({
+    [commit('1')]: { map: true, image: false },
+    [commit('2')]: { map: true, image: true },
+    [commit('3')]: { map: true, image: true }
+  });
+  const found = await firstSnapshotCommit(history, has);
+  assert.equal(found.commitSha, commit('2'), 'the map alone does not make a snapshot: its image would be another revision\'s');
+  assert.deepEqual(found.skipped, [{ commitSha: commit('1'), missing: [SNAPSHOT_IMAGE] }]);
+  assert.equal(describeSkipped(found.skipped), '1111111 (image report)');
+});
+
+test('a commit with the image report and no map is passed over too', async () => {
+  const history = [commit('1'), commit('2')];
+  const { has } = asker({ [commit('1')]: { map: false, image: true }, [commit('2')]: { map: true, image: true } });
+  const found = await firstSnapshotCommit(history, has);
+  assert.equal(found.commitSha, commit('2'));
+  assert.deepEqual(found.skipped, [{ commitSha: commit('1'), missing: [SNAPSHOT_MAP] }]);
+});
+
+test('no commit within reach has both: nothing is taken, and the newest commit says which half it lacked', async () => {
+  const history = Array.from({ length: 20 }, (_, i) => String(i).padStart(2, '0').repeat(20));
+  const table = Object.fromEntries(history.map((sha, i) => [sha, i === 0 ? { map: true, image: false } : { map: false, image: i % 2 === 0 }]));
+  const { has, asked } = asker(table);
+  const found = await firstSnapshotCommit(history, has);
+  assert.equal(found.commitSha, undefined);
+  assert.equal(asked.length, 20, 'every commit within reach is asked, once');
+  assert.deepEqual(found.skipped[0], { commitSha: history[0], missing: [SNAPSHOT_IMAGE] });
+  assert.deepEqual(found.skipped[1].missing, [SNAPSHOT_MAP, SNAPSHOT_IMAGE]);
+  assert.match(describeSkipped(found.skipped), /^0000000 \(image report\), 0101010 \(map and image report\), /);
+  assert.deepEqual(await firstSnapshotCommit([], has), { commitSha: undefined, skipped: [] });
+});
+
+test('a pinned commit with the map and no image report is refused, naming the image report', async () => {
+  // A pinned sync asks about its one commit and takes no walk.
+  const { has, asked } = asker({ [commit('p')]: { map: true, image: false }, [commit('q')]: { map: true, image: true } });
+  const found = await firstSnapshotCommit([commit('p')], has);
+  assert.equal(found.commitSha, undefined);
+  assert.deepEqual(found.skipped, [{ commitSha: commit('p'), missing: [SNAPSHOT_IMAGE] }]);
+  assert.deepEqual(asked, [commit('p')]);
+});
+
+test('with SELE4N_KERNEL_IMAGE=skip a commit with only the map is taken; the map is never optional', async () => {
+  const { has } = asker({ [commit('1')]: { map: false, image: true }, [commit('2')]: { map: true, image: false } });
+  const found = await firstSnapshotCommit([commit('1'), commit('2')], has, { requireImage: false });
+  assert.equal(found.commitSha, commit('2'));
+  assert.deepEqual(found.skipped, [{ commitSha: commit('1'), missing: [SNAPSHOT_MAP] }]);
+  assert.deepEqual(missingHalves({ map: true, image: false }, { requireImage: false }), []);
+  assert.deepEqual(missingHalves(undefined), [SNAPSHOT_MAP, SNAPSHOT_IMAGE], 'an unanswered commit has neither');
 });

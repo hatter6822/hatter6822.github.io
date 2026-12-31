@@ -68,7 +68,7 @@ test('scanRustSource lists file-scope items with kind, visibility, line and unsa
     '#[repr(transparent)]',
     'pub struct ThreadId(u64);',
     'pub struct Unit;',
-    'pub enum SyscallId { A = 0, B = 1 }',
+    'pub enum OperationId { A = 0, B = 1 }',
     'pub union Bits { a: u32, b: f32 }',
     'pub trait Sealed { type Assoc; fn method(&self); }',
     'pub type KernelResult<T> = Result<T, KernelError>;',
@@ -107,7 +107,7 @@ test('scanRustSource lists file-scope items with kind, visibility, line and unsa
     [
       'mod:ipc', 'mod:private_helper',
       'fn:endpoint_send', 'fn:helper', 'fn:zero', 'fn:raw_syscall', 'fn:hidden_raw', 'fn:exported',
-      'struct:ThreadId', 'struct:Unit', 'enum:SyscallId', 'union:Bits', 'trait:Sealed',
+      'struct:ThreadId', 'struct:Unit', 'enum:OperationId', 'union:Bits', 'trait:Sealed',
       'type:KernelResult', 'const:MAX', 'static:COUNTER', 'static:TABLE',
       'impl:ThreadId', 'impl:Clone for Wrapper<T>', 'impl:Send for Bits',
       'macro:kprint',
